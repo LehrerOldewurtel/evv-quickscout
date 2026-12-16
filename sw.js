@@ -1,6 +1,26 @@
 importScripts('./version.js');
-const CACHE='evv-quickscout-v'+String(globalThis.EVV_VERSION||'7.9.0').replaceAll('.','-');
-const CORE=['./','./index.html','./styles.css','./version.js','./app.js'];
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).catch(()=>{}))});
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy));return r}).catch(()=>caches.match(e.request).then(r=>r||caches.match('./index.html'))))});
+
+const SCOPE=new URL(self.registration.scope);
+const CACHE_PREFIX='evv-quickscout:'+SCOPE.pathname+':v';
+const CACHE=CACHE_PREFIX+String(globalThis.EVV_VERSION).replaceAll('.','-');
+const ASSETS=new Set(['index.html','styles.css','version.js','app.js','compact.js','manifest.webmanifest']);
+const INDEX=new URL('index.html',SCOPE).href;
+
+self.addEventListener('install',event=>{
+ event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...ASSETS].map(asset=>new Request(new URL(asset,SCOPE),{cache:'reload'})))).then(()=>self.skipWaiting()));
+});
+self.addEventListener('activate',event=>{
+ event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(CACHE_PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
+});
+self.addEventListener('fetch',event=>{
+ const {request}=event;
+ const url=new URL(request.url);
+ if(request.method!=='GET'||url.origin!==SCOPE.origin||!url.pathname.startsWith(SCOPE.pathname))return;
+ const asset=url.pathname.slice(SCOPE.pathname.length);
+ if(request.mode==='navigate'&&(asset===''||asset==='index.html')){
+  event.respondWith(caches.open(CACHE).then(cache=>cache.match(INDEX)).then(response=>response||fetch(request)));
+ }else if(ASSETS.has(asset)){
+  const canonical=new URL(asset,SCOPE).href;
+  event.respondWith(caches.open(CACHE).then(cache=>cache.match(canonical)).then(response=>response||fetch(request)));
+ }
+});

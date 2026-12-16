@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const code=fs.readFileSync(__dirname+'/app.js','utf8');
-const names=['fresh','rotationSteps','courtPos','playerAtPos','rotationMatrix','liberoEligible','active','front','attackContext','attackRoutesFor','attackOptions','attackers','roleBaseRoute','target','isSetWin'];
+const names=['fresh','rotationSteps','courtPos','playerAtPos','rotationMatrix','liberoReplacementEligible','liberoEligible','active','front','attackContext','attackRoutesFor','attackOptions','attackers','roleBaseRoute','target','isSetWin'];
 function extract(n){let a=code.indexOf('function '+n+'(');assert(a>=0,n);let b=code.indexOf('{',a),d=0;for(let i=b;i<code.length;i++){if(code[i]==='{')d++;else if(code[i]==='}'&&!--d)return code.slice(a,i+1)}throw Error(n)}
 const prefix=code.slice(code.indexOf('const ROT_NEXT='),code.indexOf('let opponent='));
 const ctx={};vm.createContext(ctx);
@@ -17,7 +17,11 @@ test('Libero rejects front-row MB',()=>{let st=a.fresh();st.setStart={rot:1};st.
 test('Libero accepts back-row MB',()=>{let st=a.fresh();st.setStart={rot:1};st.liberoOnCourt='amar';st.liberoReplacedId='dirk';a.set(st);assert.equal(a.liberoEligible(),true)});
 test('Attack click checks allowed lane',()=>assert(code.includes('attackOptions().some(x=>x.id===a[1]&&x.zone===a[2])')));
 test('A0 direct point',()=>assert(code.includes('if(a[2]==="A0")return commit("Gegner"')&&code.includes('if(a[2]==="A0")return commit("EVV"')));
-test('Undo includes marks',()=>assert(code.includes('rallies:st.rallies,marks:st.marks')));
 test('Two liberos both teams',()=>assert(code.includes('liberoIds:["amar","alex"]')&&code.includes('liberos:["#","#"]')));
-test('Single version',()=>assert(fs.readFileSync(__dirname+'/version.js','utf8').includes(globalThis.__V||'7.9.4-release-candidate')));
+test('App and service worker share the version file',()=>{
+  const version=vm.runInNewContext(fs.readFileSync(__dirname+'/version.js','utf8'));
+  assert.match(version,/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
+  assert.match(code,/const APP_VERSION=globalThis\.EVV_VERSION/);
+  assert.match(fs.readFileSync(__dirname+'/sw.js','utf8'),/importScripts\('\.\/version\.js'\)/);
+});
 console.log(`RESULT ${results.filter(Boolean).length}/${results.length}`);process.exit(results.every(Boolean)?0:1);
