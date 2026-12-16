@@ -21,8 +21,8 @@ Die Regelgrundlage für diese Prüfung sind FIVB-Hallenvolleyballregeln 7.6 (Rot
 - `node TEST_V792_ROLLEN.js` prüft die freie Rollenwahl, Doppelbelegung, Angriffswege sowie die Zulässigkeit der Libero-Ersetzung auf regulären Hinterfeldpositionen.
 - `node TEST_PAKET_1_2.js` prüft ergänzend Rotationsfolge, Regelpositionen, Angriff, Satzgrenzen und Grundfunktionen.
 
-## Offene Anforderungen aus dem Masterplaybook
+## Weiterentwicklung und offene Anforderungen
 
-- Für den Gegner können zwei Liberonummern erfasst werden. Ersetzung, Rückkehr, L1/L2-Wechsel und Ballwechselabstand benötigen eine Gegner-Aufstellung mit stabilen Spieler-IDs und eigener Historie.
+- Die zweite Entwicklungsphase ergänzt für den [Gegner](GEGNER_AUFSTELLUNG.md) zwei Liberos, bestätigte Ersetzungen und Rückkehr sowie eigene Historie und Ballwechselabstand.
 - Sonderfälle des relevanten Wettbewerbs für den Ballwechselabstand, insbesondere eine durch Strafe ausgelöste Rotation des Liberos auf P4 und die Spielunfähigkeit eines aktiven Liberos, sind nicht als eigene Erfassungsvorgänge umgesetzt.
-- Eine getrennte taktische Libero-Vorschau im gemeinsamen Feldeditor fehlt. Die Live-Ansicht und die Vorschlagsliste sind getrennt. Bestehende importierte Einsätze bleiben als aktueller Zustand erhalten, soweit sie regeltechnisch darstellbar sind. Für sie wird keine nachträgliche Ersetzungshistorie erzeugt.
+- Die taktische Feldvorschau zeigt die tatsächliche Besetzung der aktuellen Rotation. Andere Läufer sind eine Vorschau der Feldspieler, wodurch keine weiteren Libero-Ereignisse entstehen. Bestehende importierte Einsätze bleiben als aktueller Zustand erhalten, soweit sie regeltechnisch darstellbar sind. Für sie wird keine nachträgliche Ersetzungshistorie erzeugt.

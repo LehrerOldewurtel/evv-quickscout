@@ -1,0 +1,319 @@
+(function (global) {
+"use strict";
+
+const TYPES = { ball: "Ballweg", set: "Zuspiel", attack: "Angriff", run: "Laufweg", defense: "Block / Abwehr" };
+const LIMIT = 80;
+const WIDTH = 450;
+const HEIGHT = 900;
+let nextBoard = 0;
+const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, n));
+const rounded = n => Number(n.toFixed(5));
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const point = value => value && Number.isFinite(value.x) && Number.isFinite(value.y);
+const normalized = ({x, y}) => ({ x: rounded(clamp(x)), y: rounded(clamp(y)) });
+const distance = (a, b) => Math.hypot((a.x - b.x) * WIDTH, (a.y - b.y) * HEIGHT);
+const copy = value => JSON.parse(JSON.stringify(value));
+const playerKey = player => player.team + ":" + String(player.id);
+const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+function normalizeDrawing(value) {
+ const positions = Object.fromEntries(Object.entries(value?.positions || {})
+  .filter(([id, xy]) => /^(EVV|Gegner):/.test(id) && point(xy))
+  .map(([id, xy]) => [id, normalized(xy)]));
+ const ids = new Set();
+ const arrows = [];
+ for (const arrow of Array.isArray(value?.arrows) ? value.arrows : []) {
+  if (!arrow || typeof arrow.id !== "string" || ids.has(arrow.id) || !own(TYPES, arrow.type)) continue;
+  if (!point(arrow.from) || !point(arrow.to)) continue;
+  const from = normalized(arrow.from), to = normalized(arrow.to);
+  if (distance(from, to) < 8) continue;
+  arrows.push({ id: arrow.id, type: arrow.type, from, to });
+  ids.add(arrow.id);
+  if (arrows.length >= LIMIT) break;
+ }
+ return { arrows, positions };
+}
+
+function mount(root, options = {}) {
+ const editor = options.mode === "editor";
+ const teams = options.teams || ["EVV", "Gegner"];
+ const minY = teams.includes("Gegner") ? 0 : .5;
+ const maxY = teams.includes("EVV") ? 1 : .5;
+ const key = "evv-court-" + (++nextBoard);
+ const players = new Map((options.players || []).filter(player => teams.includes(player.team) && point(player))
+  .map(player => [playerKey(player), player]));
+ const preview = normalizeDrawing({ arrows: options.previewArrows }).arrows;
+ let drawing = normalizeDrawing(options.drawing), past = [], future = [];
+ let selected = null, tool = "", gesture = null, suppressClick = false, sequence = 0;
+ const surface = document.createElement("section");
+ surface.className = "evv-court-board" + (editor ? " evv-court-editor" : "");
+ const tools = editor ? `<div class="evv-court-tools" aria-label="Feldwerkzeuge">
+ <button type="button" data-tool="" aria-pressed="true">Auswählen</button>
+ ${Object.entries(TYPES).map(([type, label]) => `<button type="button" data-tool="${type}" aria-pressed="false">${label}</button>`).join("")}
+ <button type="button" data-command="delete">Pfeil löschen</button>
+ <button type="button" data-command="undo">Rückgängig</button>
+ <button type="button" data-command="redo">Wiederholen</button>
+ </div><p class="evv-court-instructions" aria-live="polite"></p>` : "";
+ surface.innerHTML = tools + `<svg role="${editor || options.onPlayerSelect ? "group" : "img"}" aria-label="${esc(options.label || "Volleyballfeld")}" viewBox="0 ${minY * HEIGHT} ${WIDTH} ${(maxY - minY) * HEIGHT}"></svg>`;
+ const svg = surface.querySelector("svg");
+ root.replaceChildren(surface);
+
+ const playerHalf = (player, current) => current.positions[playerKey(player)] || player;
+ const fieldPoint = (xy, team) => ({ x: xy.x, y: (1 + (team === "EVV" ? xy.y : -xy.y)) / 2 });
+ const svgPoint = xy => ({ x: xy.x * WIDTH, y: xy.y * HEIGHT });
+ function ariaMessage(message) {
+  const hint = surface.querySelector(".evv-court-instructions");
+  if (hint) hint.textContent = message;
+ }
+ function arrowMarkup(arrow, isPreview) {
+  const from = svgPoint(arrow.from), to = svgPoint(arrow.to);
+  const path = `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
+  const focus = editor && !isPreview;
+  const active = focus && arrow.id === selected;
+  return `<g class="evv-arrow evv-arrow-${arrow.type}${isPreview ? " evv-arrow-preview" : ""}${active ? " evv-arrow-selected" : ""}" ${focus ? `data-arrow="${esc(arrow.id)}" tabindex="0" role="button" aria-pressed="${active}" aria-label="${TYPES[arrow.type]} auswählen"` : ""}>
+  ${focus ? `<path class="evv-arrow-hit" d="${path}"/>` : ""}<path class="evv-arrow-line" d="${path}" marker-end="url(#${key}-${arrow.type})"/>
+  </g>`;
+ }
+ function handleMarkup(arrow) {
+  return ["from", "to"].map(end => {
+   const xy = svgPoint(arrow[end]);
+   return `<circle class="evv-arrow-handle" data-arrow="${esc(arrow.id)}" data-handle="${end}" cx="${xy.x}" cy="${xy.y}" r="16"/>`;
+  }).join("");
+ }
+ function playerMarkup(player, current) {
+  const xy = svgPoint(fieldPoint(playerHalf(player, current), player.team));
+  const className = player.team === "EVV" ? "evv-home-player" : "evv-away-player";
+  const number = esc(player.number || "?");
+  const jerseyText = String(player.number || "?").replace(/^#/, "");
+  const label = `${player.team} ${number}${player.libero ? " Libero" : ""}`;
+  const interactive = editor || options.onPlayerSelect;
+  return `<g class="evv-court-player ${className}" data-player="${esc(playerKey(player))}" transform="translate(${xy.x},${xy.y})" ${interactive ? `tabindex="0" role="button" aria-label="${label}"` : ""}>
+  <circle class="evv-player-hit" r="28"/><circle class="evv-player-disc" r="23"/><text dominant-baseline="central" text-anchor="middle" class="${jerseyText.length > 3 ? "evv-jersey-small" : ""}">${esc(jerseyText)}</text>
+  ${player.libero ? '<text x="21" y="-17" class="evv-libero-label">L</text>' : ""}</g>`;
+ }
+ function draw(current = drawing) {
+  const active = current.arrows.find(arrow => arrow.id === selected);
+  const focus = svg.contains(document.activeElement) ? document.activeElement.dataset : null;
+  svg.innerHTML = `<defs>${Object.keys(TYPES).map(type => `<marker class="evv-arrow-${type}" id="${key}-${type}" viewBox="0 0 15 14" refX="13" refY="7" markerWidth="15" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 15 7 L 0 14 Z"/></marker>`).join("")}</defs>
+  <rect class="evv-court-surface" x="1" y="1" width="448" height="898"/><path class="evv-court-markings" d="M 1 300 H 449 M 1 600 H 449"/><path class="evv-court-net" d="M 1 450 H 449"/>
+  ${preview.map(a => arrowMarkup(a, true)).join("")}
+  ${current.arrows.map(a => arrowMarkup(a, false)).join("")}
+  ${[...players.values()].map(p => playerMarkup(p, current)).join("")}
+  ${editor && active ? handleMarkup(active) : ""}`;
+  if (focus) {
+   [...svg.querySelectorAll("[tabindex]")].find(node => focus.player ? node.dataset.player === focus.player : node.dataset.arrow === focus.arrow)?.focus();
+  }
+  if (!editor) return;
+  for (const button of surface.querySelectorAll("[data-tool]")) button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+  surface.querySelector('[data-command="delete"]').disabled = !active;
+  surface.querySelector('[data-command="undo"]').disabled = !past.length;
+  surface.querySelector('[data-command="redo"]').disabled = !future.length;
+ }
+ function change(next) {
+  if (options.validateChange) {
+   const verdict = options.validateChange(copy(next));
+   if (verdict !== true) {
+    draw();
+    ariaMessage(typeof verdict === "string" ? verdict : "Diese Änderung ist hier nicht zulässig.");
+    return;
+   }
+  }
+  past.push(drawing);
+  if (past.length > LIMIT) past.shift();
+  future = [];
+  drawing = next;
+  draw();
+  ariaMessage(tool ? "Start- und Endpunkt durch Ziehen festlegen." : "Pfeil oder Spieler auswählen und ziehen.");
+  options.onChange?.(copy(drawing));
+ }
+ function applyHistory(command) {
+  const source = command === "undo" ? past : future;
+  const target = command === "undo" ? future : past;
+  if (!source.length) return;
+  target.push(drawing);
+  drawing = source.pop();
+  if (!drawing.arrows.some(arrow => arrow.id === selected)) selected = null;
+  draw();
+  options.onChange?.(copy(drawing));
+ }
+ function removeSelected() {
+  const arrows = drawing.arrows.filter(arrow => arrow.id !== selected);
+  if (arrows.length === drawing.arrows.length) return;
+  selected = null;
+  change({ ...drawing, arrows });
+ }
+ function coordinates(event) {
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return null;
+  const p = svg.createSVGPoint();
+  p.x = event.clientX; p.y = event.clientY;
+  const transformed = p.matrixTransform(matrix.inverse());
+  return { x: transformed.x / WIDTH, y: transformed.y / HEIGHT };
+ }
+ function bounded(xy) {
+  return { x: rounded(clamp(xy.x, .015, .985)), y: rounded(clamp(xy.y, minY + .0075, maxY - .0075)) };
+ }
+ function begin(event) {
+  if (!editor || event.button !== 0 || gesture) return;
+  const raw = coordinates(event);
+  if (!raw) return;
+  const start = bounded(raw);
+  const target = event.target.closest("[data-arrow], [data-player]");
+  const player = players.get(target?.dataset.player);
+  const arrow = drawing.arrows.find(entry => entry.id === target?.dataset.arrow);
+  if (tool && drawing.arrows.length >= LIMIT) return ariaMessage("Maximal " + LIMIT + " Pfeile je Vorlage.");
+  const operation = tool ? "create" : arrow ? target.dataset.handle || "move" : player ? "player" : "";
+  if (!operation) {
+   selected = null;
+   draw();
+   return;
+  }
+  let id;
+  if (tool) {
+   do { id = "arrow-" + (++sequence); } while (drawing.arrows.some(a => a.id === id));
+  } else {
+   id = arrow?.id || null;
+  }
+  selected = id;
+  gesture = { pointer: event.pointerId, start, operation, arrow, player, id, result: null };
+  svg.setPointerCapture(event.pointerId);
+  event.preventDefault();
+  draw();
+ }
+ function move(event) {
+  if (!gesture || event.pointerId !== gesture.pointer) return;
+  const raw = coordinates(event);
+  if (!raw) return;
+  const end = bounded(raw);
+  const { start, operation, arrow, player, id } = gesture;
+  if (distance(start, end) < 8) {
+   gesture.result = null;
+   draw();
+   return;
+  }
+  let result;
+  if (operation === "create") {
+   result = { ...drawing, arrows: [...drawing.arrows, { id, type: tool, from: start, to: end }] };
+  } else if (operation === "player") {
+   const original = fieldPoint(playerHalf(player, drawing), player.team);
+   const x = clamp(original.x + end.x - start.x, .055, .945);
+   const y = clamp((original.y + end.y - start.y - .5) * (player.team === "EVV" ? 2 : -2), .06, .94);
+   result = { ...drawing, positions: { ...drawing.positions, [playerKey(player)]: normalized({ x, y }) } };
+  } else {
+   let updated = { ...arrow };
+   if (operation === "move") {
+    const dx = clamp(end.x - start.x, -Math.min(arrow.from.x, arrow.to.x), 1 - Math.max(arrow.from.x, arrow.to.x));
+    const dy = clamp(end.y - start.y, -Math.min(arrow.from.y, arrow.to.y), 1 - Math.max(arrow.from.y, arrow.to.y));
+    for (const key of ["from", "to"]) updated[key] = normalized({ x: arrow[key].x + dx, y: arrow[key].y + dy });
+   } else {
+    updated[operation] = end;
+   }
+   if (distance(updated.from, updated.to) < 8) {
+    gesture.result = null;
+    draw();
+    return;
+   }
+   result = { ...drawing, arrows: drawing.arrows.map(a => a.id === id ? updated : a) };
+  }
+  gesture.result = result;
+  draw(result);
+ }
+ function finish(event, cancel) {
+  if (!gesture || event.pointerId !== gesture.pointer) return;
+  if (!cancel) move(event);
+  const { result, player, operation } = gesture;
+  gesture = null;
+  if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+  if (cancel) {
+   draw();
+   return;
+  }
+  suppressClick = true;
+  setTimeout(() => { suppressClick = false; }, 0);
+  if (result) change(result);
+  else if (operation === "player") options.onPlayerSelect?.(player);
+ }
+ svg.addEventListener("pointerdown", begin);
+ svg.addEventListener("pointermove", move);
+ svg.addEventListener("pointerup", event => finish(event, false));
+ svg.addEventListener("pointercancel", event => finish(event, true));
+ svg.addEventListener("lostpointercapture", event => finish(event, true));
+ svg.addEventListener("click", event => {
+  if (suppressClick || (editor && tool)) return;
+  const player = players.get(event.target.closest("[data-player]")?.dataset.player);
+  if (player) options.onPlayerSelect?.(player);
+ });
+ function activateControl(button) {
+  if (gesture) return;
+  if (button.hasAttribute("data-tool")) {
+   tool = button.dataset.tool;
+   if (tool) selected = null;
+   ariaMessage(tool ? "Start- und Endpunkt durch Ziehen festlegen." : "Pfeil oder Spieler auswählen und ziehen.");
+   draw();
+  } else if (button.dataset.command === "delete") removeSelected();
+  else if (button.dataset.command) applyHistory(button.dataset.command);
+ }
+ let touchControl = null;
+ let pressedControl = null;
+ surface.addEventListener("pointerdown", event => {
+  if (event.pointerType === "touch") pressedControl = event.target.closest("button[data-tool],button[data-command]");
+ });
+ surface.addEventListener("pointercancel", () => { pressedControl = null; });
+ surface.addEventListener("pointerup", event => {
+  if (event.pointerType !== "touch") return;
+  const button = event.target.closest("button[data-tool],button[data-command]");
+  const activate = button && button === pressedControl && !button.disabled;
+  pressedControl = null;
+  if (!activate) return;
+  touchControl = button;
+  activateControl(button);
+ });
+ surface.addEventListener("click", event => {
+  const button = event.target.closest("button[data-tool],button[data-command]");
+  if (!button) return;
+  if (touchControl === button && (event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents)) {
+   touchControl = null;
+   return;
+  }
+  activateControl(button);
+ });
+ surface.addEventListener("keydown", event => {
+  const player = players.get(event.target.closest("[data-player]")?.dataset.player);
+  if (player && ["Enter", " "].includes(event.key)) {
+   event.preventDefault();
+   options.onPlayerSelect?.(player);
+  }
+  if (!editor || gesture) return;
+  const arrow = event.target.closest("[data-arrow]");
+  if (arrow && ["Enter", " "].includes(event.key)) {
+   event.preventDefault();
+   selected = arrow.dataset.arrow;
+   tool = "";
+   draw();
+  } else if (event.key === "Delete") {
+   event.preventDefault();
+   removeSelected();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+   event.preventDefault();
+   applyHistory(event.shiftKey ? "redo" : "undo");
+  }
+ });
+ ariaMessage("Pfeil oder Spieler auswählen und ziehen.");
+ draw();
+ return {
+  destroy() { surface.remove(); },
+  setDrawing(value) {
+   const pointer = gesture?.pointer;
+   gesture = null;
+   if (pointer != null && svg.hasPointerCapture(pointer)) svg.releasePointerCapture(pointer);
+   drawing = normalizeDrawing(value);
+   past = []; future = []; selected = null;
+   draw();
+  },
+  getDrawing() { return copy(drawing); }
+ };
+}
+
+global.EVVCourtBoard = { mount, normalizeDrawing };
+if (typeof module !== "undefined" && module.exports) module.exports = global.EVVCourtBoard;
+})(globalThis);

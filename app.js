@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id), clone=x=>JSON.parse(JSON.stringify(x));
-const APP_VERSION=globalThis.EVV_VERSION||"7.19.0-k1-auto-mb";
+const APP_VERSION=globalThis.EVV_VERSION;
 const ROT_NEXT={5:6,6:1,1:2,2:3,3:4,4:5}; // confirmed live-test convention: R5→R6→R1
 let roster=[
 {id:"johann",name:"Johann",role:"Z"},{id:"michael",name:"Michael",role:"AA1"},{id:"janik",name:"Janik",role:"MB1"},
@@ -25,15 +25,43 @@ lineup:["johann","michael","janik","jens","arthur","dirk"],roles:defaultRoles(),
 rallies:[],sets:[],rallyUndo:[],events:[],marks:[],setStart:null,subPairs:{},subCount:0,subUsed:[]}}
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function toast(s){$("toast").textContent=s;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),1100)}
-function modal(html){$("modalBox").innerHTML=html;$("modal").classList.remove("hidden")}
-function closeModal(){pendingMark=null;$("modal").classList.add("hidden");$("modalBox").innerHTML=""}
+let focusBeforeModal;
+function modal(html){
+ const overlay=$("modal"),box=$("modalBox");
+ if(overlay.classList.contains?.("hidden"))focusBeforeModal=document.activeElement;
+ box.innerHTML=html;
+ const title=box.querySelector?.("h2");
+ if(title){title.id="quickscoutDialogTitle";box.setAttribute("aria-labelledby",title.id)}
+ else box.removeAttribute?.("aria-labelledby");
+ overlay.classList.remove("hidden");
+ box.focus?.({preventScroll:true});
+}
+function closeModal(){
+ pendingMark=null;timeoutCourt?.destroy();timeoutCourt=null;
+ $("modal").classList.add("hidden");$("modalBox").innerHTML="";
+ if(focusBeforeModal?.isConnected)focusBeforeModal.focus({preventScroll:true});
+ focusBeforeModal=null;
+}
 $("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal()});
+$("modal").addEventListener("keydown",event=>{
+ if(event.key==="Escape"){event.preventDefault();closeModal();return}
+ if(event.key!=="Tab")return;
+ const box=$("modalBox");
+ const focusable=[...box.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex="0"]')].filter(el=>el.getClientRects().length);
+ const first=focusable[0],last=focusable[focusable.length-1];
+ if(!first){event.preventDefault();return}
+ if(event.shiftKey&&(document.activeElement===box||document.activeElement===first)){
+  event.preventDefault();last.focus();
+ }else if(!event.shiftKey&&document.activeElement===last){
+  event.preventDefault();first.focus();
+ }
+});
 function target(set=st.set){return set===5?15:25}
 function isSetWin(e=st.e,o=st.o,set=st.set){return (e>=target(set)||o>=target(set))&&Math.abs(e-o)>=2}
 function setWins(team){let w=st.sets.filter(s=>(team==="EVV"?s.e>s.o:s.o>s.e)).length;if(st.setEnded&&(team==="EVV"?st.e>st.o:st.o>st.e))w++;return w}
 function checkEnd(){st.setEnded=isSetWin();st.matchEnded=false;if(st.setEnded){const w=st.e>st.o?"EVV":"Gegner";st.matchEnded=setWins(w)>=3}}
 function snapshot(kind){
- return {kind,e:st.e,o:st.o,rot:st.rot,oppRot:st.oppRot,serving:st.serving,rallyCount:st.rallies.length,
+ return {kind,e:st.e,o:st.o,rot:st.rot,oppRot:st.oppRot,opponentReplacement:st.opponentTeam?.replacement||null,serving:st.serving,rallyCount:st.rallies.length,
   markCount:st.marks.length,eventCount:st.events.length,liberoOnCourt:st.liberoOnCourt,liberoReplacedId:st.liberoReplacedId,
   liberoActive:st.liberoActive,liberoPendingReturn:st.liberoPendingReturn};
 }
@@ -44,6 +72,7 @@ function restoreScore(x){
  st.events.length=x.eventCount;
  checkEnd();
  if(x.kind==="rally"){
+  if(st.opponentTeam)st.opponentTeam.replacement=x.opponentReplacement||null;
   if(typeof x.liberoActive==="boolean"){
    st.liberoOnCourt=x.liberoOnCourt||"";
    st.liberoReplacedId=x.liberoReplacedId||"";
@@ -119,7 +148,7 @@ function migrateUndo(match){
   if(![rallyCount,markCount,eventCount].every(nonNegativeInteger)||
      rallyCount>match.rallies.length||markCount>match.marks.length||eventCount>match.events.length)return [];
   const kind=entry.kind==="scoreCorrection"?"scoreCorrection":"rally";
-  return [{kind,e:entry.e,o:entry.o,rot:entry.rot,oppRot:validRotation(entry.oppRot)?entry.oppRot:rotations[rallyCount],
+  return [{kind,e:entry.e,o:entry.o,rot:entry.rot,oppRot:validRotation(entry.oppRot)?entry.oppRot:rotations[rallyCount],opponentReplacement:entry.opponentReplacement||null,
    serving:entry.serving,rallyCount,markCount,eventCount,liberoOnCourt:entry.liberoOnCourt,liberoReplacedId:entry.liberoReplacedId,
    liberoActive:entry.liberoActive,liberoPendingReturn:entry.liberoPendingReturn}];
  });
@@ -162,6 +191,13 @@ function applySavedMatch(saved,other,savedRoster,confirmImport){
  if(!isRecord(other)||typeof other.name!=="string")throw Error("Ungültige Gegnerdaten");
  const savedOpponent={...other,liberos:Array.isArray(other.liberos)?other.liberos:[other.libero||"#","#"],
   receivers:Array.isArray(other.receivers)?other.receivers:[]};
+ if(match.started){
+  const team=readOpponentTeam(match.opponentTeam,savedOpponent);
+  match.opponentTeam=team;
+  for(const entry of match.rallyUndo){
+   if(!validOpponentReplacement(team,entry.opponentReplacement))entry.opponentReplacement=null;
+  }
+ }
  if(confirmImport&&!confirm("Aktuellen Spielstand durch Backup ersetzen? Bitte vorher exportieren."))return false;
  st=match;opponent=savedOpponent;
  if(Array.isArray(savedRoster)){
@@ -223,7 +259,7 @@ function validateLiberoReplacement(libero,replaced,current){
  if(libero&&st.liberoPendingReturn)return "Zuerst die Rückkehr des ersetzten Spielers bestätigen";
  if(libero&&(!st.liberoIds.includes(libero)||st.lineup.includes(libero)||!st.lineup.includes(replaced)||!liberoReplacementEligible(replaced)))return "Libero und berechtigten Hinterfeldspieler wählen";
  if(current&&libero&&replaced!==st.liberoReplacedId)return "Zuerst den ursprünglich ersetzten Spieler zurücktauschen";
- const last=st.events.slice().reverse().find(e=>e.type==="libero"&&e.set===st.set);
+ const last=st.events.slice().reverse().find(e=>e.type==="libero"&&e.team!=="Gegner"&&e.set===st.set);
  return last&&last.rally>=st.rallies.length?"Zwischen Libero-Ersetzungen muss ein Ballwechsel abgeschlossen sein":"";
 }
 
@@ -232,13 +268,19 @@ function commit(w,data={},mark=null){
  if(!st.started||view!=="live")return toast("Rally nur in LIVE erfassen");
  if(st.setEnded||st.matchEnded)return toast("Satz ist beendet");
  if(st.liberoPendingReturn)return liberoPlanner();
+ if(st.opponentTeam?.replacement?.pending)return editOpponentLibero();
  st.rallyUndo.push(snapshot("rally"));
  const before=`${st.e}:${st.o}`,rb=st.rot,oppBefore=st.oppRot,sb=st.serving;
+ const evvRoles=Object.fromEntries(active().map(id=>[id,id===st.liberoOnCourt&&st.liberoActive?"L":roleOf(id)]));
  if(w==="EVV"){st.e++;if(!st.serving){st.serving=true;rotate()}}
  else{st.o++;if(st.serving){st.serving=false;st.oppRot=ROT_NEXT[st.oppRot]}}
  syncLiberoRotation();
+ if(st.opponentTeam?.replacement){
+  const active=st.opponentTeam.replacement;
+  st.opponentTeam.replacement={...active,pending:!opponentLiberoEligible(opponentPosition(active.replaced))};
+ }
  if(mark)st.marks.push(mark);
- data=Object.assign({},data,{winner:w,before,after:`${st.e}:${st.o}`,rotation:rb,opponentRotation:oppBefore,servingBefore:sb,phase:data.phase||(sb?"K2":"K1"),set:st.set});
+ data=Object.assign({},data,{winner:w,before,after:`${st.e}:${st.o}`,rotation:rb,opponentRotation:oppBefore,servingBefore:sb,phase:data.phase||(sb?"K2":"K1"),set:st.set,evvRoles});
  st.rallies.push(data);draft={};clearDraftHistory();pendingMark=null;tab="rally";view="live";checkEnd();render();toast(`${w} ${before} → ${st.e}:${st.o}`)
 }
 function allRallies(){return st.sets.flatMap(s=>s.rallies).concat(st.rallies)}
@@ -273,15 +315,84 @@ function receivers(){
  return [...(libero?[libero]:[]),...ordered.slice(0,libero?3:4)];
 }
 
-function opponentReceivers(){return [...new Set(opponent.receivers.concat(opponent.liberos||[]).filter(x=>x&&x!=="#"&&x!=="#?"))]}
 const OPPONENT_ROLES=["?","AA","MB","D","Z","L"];
+function cleanOpponentNumber(value){
+ const number=String(value??"").replace(/^#/,"");
+ return /^\d{1,5}$/.test(number)?number:"";
+}
+function validOpponentReplacement(team,replacement){
+ return replacement==null||(isRecord(replacement)&&team.liberos.includes(replacement.libero)&&
+  team.lineup.includes(replacement.replaced)&&typeof replacement.pending==="boolean");
+}
+function readOpponentTeam(existing,legacy){
+ if(existing){
+  if(!isRecord(existing))throw Error("Ungültige Gegneraufstellung");
+  const {players,start,lineup,liberos,replacement,nextId}=existing;
+  const rosterValid=isRecord(players)&&Object.entries(players).every(([id,p])=>isRecord(p)&&p.id===id&&/^opp-\d+$/.test(id)&&typeof p.number==="string"&&/^\d{0,5}$/.test(p.number)&&OPPONENT_ROLES.includes(p.role));
+  const hasPlayers=ids=>Array.isArray(ids)&&new Set(ids).size===ids.length&&ids.every(id=>Object.hasOwn(players,id));
+  if(!rosterValid||!hasPlayers(start)||start.length!==6||!hasPlayers(lineup)||lineup.length!==6||
+    !hasPlayers(liberos)||liberos.length>2||liberos.some(id=>lineup.includes(id)||start.includes(id))||
+    !Number.isSafeInteger(nextId)||nextId<9||Object.keys(players).some(id=>Number(id.slice(4))>=nextId)||
+    !hasPlayers(existing.used)||!Number.isInteger(existing.subCount)||existing.subCount<0||existing.subCount>6||
+    !isRecord(existing.pairs)||Object.entries(existing.pairs).some(([inn,out])=>!lineup.includes(inn)||start.includes(inn)||!start.includes(out)||lineup.includes(out))||
+    !validOpponentReplacement(existing,replacement))throw Error("Ungültige Gegneraufstellung");
+  return existing;
+ }
+ const start=[1,2,3,4,5,6].map(p=>"opp-"+p);
+ const players=Object.fromEntries(start.map((id,i)=>{
+  const role=legacy.positionRoles?.[i+1];
+  return [id,{id,number:cleanOpponentNumber(legacy.positionNumbers?.[i+1]),role:OPPONENT_ROLES.includes(role)?role:"?"}];
+ }));
+ const known=new Set(Object.values(players).map(p=>p.number));
+ const liberos=[];
+ for(const [index,entry] of (legacy.liberos||[]).slice(0,2).entries()){
+  const number=cleanOpponentNumber(entry);
+  if(!number||known.has(number))continue;
+  const id="opp-"+(7+index);
+  players[id]={id,number,role:"L"};
+  known.add(number);liberos.push(id);
+ }
+ return {players,start,lineup:start.slice(),liberos,replacement:null,nextId:9,pairs:{},used:[],subCount:0};
+}
+function opponentTeam(){
+ return st.opponentTeam||(st.opponentTeam=readOpponentTeam(null,opponent));
+}
+function opponentReceivers(){
+ const fallback=opponent.receivers.filter(x=>x&&x!=="#"&&x!=="#?");
+ if(!st.opponentTeam)return [...new Set(fallback)];
+ const field=[1,2,3,4,5,6].map(opponentAt);
+ const offField=new Set(Object.values(st.opponentTeam.players).filter(p=>!field.some(active=>active.id===p.id)).map(p=>"#"+p.number));
+ const identified=field.filter(p=>["AA","L"].includes(p.role)&&p.number).map(p=>"#"+p.number);
+ return [...new Set([...identified,...fallback.filter(n=>!offField.has(n))])];
+}
 function opponentSlot(position){
  const steps=rotationSteps(1,st.oppRot||1);
  return (position-1+steps)%6+1;
 }
 function opponentAt(position){
  const slot=opponentSlot(position);
- return {number:opponent.positionNumbers?.[slot]||"",role:opponent.positionRoles?.[slot]||"?"};
+ const team=st.opponentTeam;
+ if(!team)return {number:opponent.positionNumbers?.[slot]||"",role:opponent.positionRoles?.[slot]||"?"};
+ const id=team.lineup[slot-1],replacement=team.replacement;
+ const libero=!!(replacement&&!replacement.pending&&replacement.replaced===id);
+ return {...team.players[libero?replacement.libero:id],libero};
+}
+function opponentPosition(id){
+ if(!id)return null;
+ return [1,2,3,4,5,6].find(position=>st.opponentTeam.lineup[opponentSlot(position)-1]===id)||null;
+}
+function opponentLiberoEligible(position){
+ return [5,6].includes(position)||(position===1&&st.serving);
+}
+function nextOpponentSet(start){
+ const team=opponentTeam();
+ team.start=start;
+ team.lineup=start.slice();
+ team.replacement=null;
+ team.pairs={};team.used=[];team.subCount=0;
+}
+function opponentNumberTaken(team,number,id){
+ return !!number&&Object.values(team.players).some(p=>p.id!==id&&p.number===number);
 }
 function opponentSetter(){
  const positions=[1,2,3,4,5,6].map(opponentAt);
@@ -290,22 +401,107 @@ function opponentSetter(){
  if(setters.length>1)return "#?";
  return opponent.setter;
 }
-function editOpponentPlayer(position){
- if(!st.started||view!=="live"||draft.step||pendingMark||st.setEnded)return toast("Gegnerdaten nur zwischen Ballwechseln bearbeiten");
- const {number,role}=opponentAt(position);
- modal(`<h2>Gegner · P${position}</h2><label>Trikotnummer<input id="oppPlayerNumber" inputmode="numeric" maxlength="5" value="${esc(number)}"></label><label>Rolle<select id="oppPlayerRole">${OPPONENT_ROLES.map(r=>`<option value="${r}" ${r===role?"selected":""}>${r}</option>`).join("")}</select></label><div class="grid2"><button id="cancelOppPlayer">Abbrechen</button><button id="saveOppPlayer" class="primary">Speichern</button></div>`);
- $("cancelOppPlayer").onclick=()=>opponentCourt(true);
+function editOpponentPlayer(position,back=()=>opponentCourt(true)){
+ if(!canRecordBetweenRallies())return toast("Gegnerdaten nur zwischen Ballwechseln bearbeiten");
+ const team=opponentTeam(),{id,number,role}=opponentAt(position);
+ const choices=team.liberos.includes(id)?["L"]:OPPONENT_ROLES;
+ modal(`<h2>Gegner · P${position}</h2><label>Trikotnummer<input id="oppPlayerNumber" inputmode="numeric" maxlength="5" value="${esc(number)}"></label><label>Rolle<select id="oppPlayerRole">${choices.map(r=>`<option value="${r}" ${r===role?"selected":""}>${r}</option>`).join("")}</select></label><div class="grid2"><button id="cancelOppPlayer">Abbrechen</button><button id="saveOppPlayer" class="primary">Speichern</button><button id="oppPlayerSub">Regulärer Wechsel</button><button id="oppPlayerLibero">Libero verwalten</button></div>${opponentHistory()}`);
+ $("cancelOppPlayer").onclick=back;
+ $("oppPlayerSub").onclick=()=>editOpponentSub(position,back);
+ $("oppPlayerLibero").onclick=()=>editOpponentLibero(position,back);
  $("saveOppPlayer").onclick=()=>{
+  if(!canRecordBetweenRallies())return;
   const nextNumber=$("oppPlayerNumber").value.trim();
   const nextRole=$("oppPlayerRole").value;
   if(!/^\d{0,5}$/.test(nextNumber))return toast("Trikotnummer als Zahl eingeben");
-  if(nextNumber&&[1,2,3,4,5,6].some(p=>p!==position&&opponentAt(p).number===nextNumber))return toast("Trikotnummer steht bereits auf dem Feld");
-  if(!OPPONENT_ROLES.includes(nextRole))return;
-  const slot=opponentSlot(position);
-  opponent.positionNumbers={...opponent.positionNumbers,[slot]:nextNumber};
-  opponent.positionRoles={...opponent.positionRoles,[slot]:nextRole};
-  render();opponentCourt(true);
+  if(opponentNumberTaken(team,nextNumber,id))return toast("Trikotnummer ist bereits vergeben");
+  if(!choices.includes(nextRole))return;
+  team.players[id]={id,number:nextNumber,role:nextRole};
+  render();back();
  };
+}
+function opponentHistory(){
+ const events=st.events.filter(event=>event.team==="Gegner"&&event.set===st.set&&["sub","libero"].includes(event.type));
+ if(!events.length)return "";
+ return `<h3>Wechselhistorie</h3><ul>${events.map(e=>`<li>${esc(e.score)} · P${e.pos} · ${esc(e.label)}</li>`).join("")}</ul>`;
+}
+function opponentEvent(type,position,label,detail){
+ st.events.push({type,team:"Gegner",set:st.set,rally:st.rallies.length,score:`${st.e}:${st.o}`,rot:st.oppRot,pos:position,label,...detail});
+}
+function opponentPlayerLabel(player){return player?.number?"#"+player.number:"Nr. unbekannt"}
+function editOpponentSub(position,back){
+ const team=opponentTeam(),slot=opponentSlot(position)-1,out=team.lineup[slot];
+ const returning=team.pairs[out]||"";
+ if(team.replacement?.replaced===out)return toast("Zuerst die Libero-Rückkehr erfassen");
+ if(team.subCount>=6)return toast("Gegner: sechs reguläre Wechsel verbraucht");
+ if(team.used.includes(out))return toast("Einsatz des Startspielers bereits abgeschlossen");
+ const options=OPPONENT_ROLES.filter(role=>role!=="L");
+ const form=returning?`<p>Rückwechsel mit ${esc(opponentPlayerLabel(team.players[returning]))}.</p>`:
+  `<label>Trikotnummer eingewechselt<input id="oppSubNumber" inputmode="numeric" maxlength="5"></label><label>Rolle<select id="oppSubRole">${options.map(role=>`<option value="${role}" ${team.players[out].role===role?"selected":""}>${role}</option>`).join("")}</select></label>`;
+ modal(`<h2>Gegnerwechsel P${position} · ${esc(opponentPlayerLabel(team.players[out]))} raus</h2><p>${team.subCount} von 6 regulären Wechseln</p>${form}<div class="grid2"><button id="oppSubCancel">Abbrechen</button><button id="oppSubSave" class="primary">${returning?"Rückwechsel erfassen":"Wechsel erfassen"}</button></div>`);
+ $("oppSubCancel").onclick=()=>editOpponentPlayer(position,back);
+ $("oppSubSave").onclick=()=>{
+  if(!canRecordBetweenRallies()||team.lineup[slot]!==out)return;
+  let inn=returning;
+  if(!returning){
+   const number=$("oppSubNumber").value.trim(),role=$("oppSubRole").value;
+   if(!/^\d{1,5}$/.test(number)||!options.includes(role))return toast("Trikotnummer und Rolle des Ersatzspielers prüfen");
+   const existing=Object.values(team.players).find(p=>p.number===number);
+   if(existing&&(team.liberos.includes(existing.id)||team.start.includes(existing.id)||team.lineup.includes(existing.id)||team.used.includes(existing.id)||existing.role==="L"))return toast("Spieler für diesen Wechsel nicht verfügbar");
+   inn=existing?.id||"opp-"+team.nextId++;
+   team.players[inn]={id:inn,number,role};
+   team.pairs[inn]=out;
+  }else{
+   delete team.pairs[out];
+   team.used.push(inn,out);
+  }
+  team.lineup[slot]=inn;
+  team.subCount++;
+  const label=`${opponentPlayerLabel(team.players[out])} raus → ${opponentPlayerLabel(team.players[inn])} rein`;
+  opponentEvent("sub",position,label,{out,inn,basePos:slot+1,return:!!returning});
+  render();back();
+ };
+}
+function editOpponentLibero(position,back=()=>opponentCourt(true)){
+ if(!canRecordBetweenRallies())return toast("Libero-Ersetzung nur zwischen Ballwechseln");
+ const team=opponentTeam(),active=team.replacement;
+ const eligible=[1,2,3,4,5,6].filter(opponentLiberoEligible).sort((a,b)=>Number(opponentAt(b).role==="MB")-Number(opponentAt(a).role==="MB"));
+ const candidates=active?[opponentPosition(active.replaced)]:eligible;
+ const target=active?candidates[0]:eligible.includes(position)?position:eligible[0];
+ const registration=Array.from({length:2},(_,i)=>`<label>Libero ${i+1} · Trikotnummer<input id="oppLReg${i}" inputmode="numeric" maxlength="5" value="${esc(team.players[team.liberos[i]]?.number||"")}"></label>`).join("");
+ const picker=`<label>Libero<select id="oppLId">${team.liberos.filter(id=>id!==active?.libero).map(id=>`<option value="${esc(id)}">${esc(opponentPlayerLabel(team.players[id]))}</option>`).join("")}</select></label><label>Ersetzt<select id="oppLPos">${candidates.map(p=>`<option value="${p}" ${p===target?"selected":""}>P${p} · ${esc(opponentPlayerLabel(team.players[team.lineup[opponentSlot(p)-1]]))}</option>`).join("")}</select></label>`;
+ const canEnter=!active?.pending&&team.liberos.some(id=>id!==active?.libero);
+ modal(`<h2>Gegner-Libero</h2>${active?`<p>${esc(opponentPlayerLabel(team.players[active.libero]))} · P${target}${active.pending?" · Rückkehr fällig":""}</p>`:""}${registration}<button id="oppLRegister">Meldung speichern</button>${canEnter?picker+`<button id="oppLEnter">${active?"Libero-Wechsel erfassen":"Eintritt erfassen"}</button>`:""}${active?'<button id="oppLReturn">Rückkehr erfassen</button>':""}<button id="oppLCancel">Schließen</button>${opponentHistory()}`);
+ $("oppLCancel").onclick=back;
+ $("oppLRegister").onclick=()=>{
+  if(!canRecordBetweenRallies())return;
+  const numbers=[0,1].map(i=>$("oppLReg"+i).value.trim()),kept=numbers.filter(Boolean);
+  if(numbers.some(n=>!/^\d{0,5}$/.test(n))||new Set(kept).size!==kept.length)return toast("Unterschiedliche Trikotnummern eingeben");
+  if(numbers.some((number,i)=>opponentNumberTaken(team,number,team.liberos[i])))return toast("Trikotnummer ist bereits vergeben");
+  if(team.liberos.some((id,i)=>!numbers[i]&&(st.rallies.length||id===active?.libero)))return toast("Gemeldeten Libero im laufenden Satz beibehalten");
+  const old=team.liberos.slice();
+  team.liberos=numbers.flatMap((number,i)=>{
+   if(!number){if(old[i])delete team.players[old[i]];return []}
+   const id=old[i]||"opp-"+team.nextId++;
+   team.players[id]={id,number,role:"L"};
+   return [id];
+  });
+  opponent.liberos=team.liberos.map(id=>"#"+team.players[id].number);
+  render();editOpponentLibero(position,back);
+ };
+ const record=(id,pos)=>{
+  if(!canRecordBetweenRallies())return;
+  const last=st.events.findLast(e=>e.team==="Gegner"&&e.type==="libero"&&e.set===st.set);
+  if(last&&last.rally>=st.rallies.length)return toast("Zwischen Libero-Ersetzungen muss ein Ballwechsel liegen");
+  if(id&&(!team.liberos.includes(id)||!opponentLiberoEligible(pos)||active?.pending||(active&&pos!==target)))return toast("Ersetzung nur auf einer zulässigen Hinterfeldposition");
+  const replaced=team.lineup[opponentSlot(pos)-1],kind=id?(active?"switch":"enter"):"return";
+  const label=`${opponentPlayerLabel(team.players[id||active.libero])} · ${id?(active?"Libero-Wechsel":"Libero-Eintritt"):"Rückkehr des Feldspielers"}`;
+  opponentEvent("libero",pos,label,{libero:id||active.libero,replaced,action:kind,previousPending:!!active?.pending,...(active&&id?{previousLibero:active.libero}:{})});
+  team.replacement=id?{libero:id,replaced,pending:false}:null;
+  render();back();
+ };
+ if(canEnter)$("oppLEnter").onclick=()=>record($("oppLId").value,Number($("oppLPos").value));
+ if(active)$("oppLReturn").onclick=()=>record("",target);
 }
 function attackers(){return active().filter(id=>{const p=byId(id);return p&&roleOf(id)!=="Z"&&p.role!=="L"&&!st.liberoIds.includes(id)})}
 function roleBaseRoute(id){
@@ -353,11 +549,12 @@ function start(serv){
  if(libero&&(!slots.includes(libero)||!([5,6].includes(pos)||(pos===1&&!serv))))return toast("Für den Libero einen berechtigten Hinterfeldspieler wählen");
  if(!configureLiberoSlots(slots,readLiberoNames()))return;
  const liberos=st.liberoIds;
- st=fresh();st.lineup=picked.ids;st.roles=picked.roles;st.liberoIds=liberos;
+ st=freshWithPreferences();st.lineup=picked.ids;st.roles=picked.roles;st.liberoIds=liberos;
  opponent.name=$("oppName").value.trim()||"Gegner";
  opponent.setter="#"+($("oppSetter").value.trim()||"?");
  opponent.liberos=[1,2].map(i=>"#"+($("oppLibero"+i).value.trim()||"?"));
  opponent.receivers=[1,2,3,4].map(i=>"#"+($("oppR"+i).value.trim()||"?"));
+ st.opponentTeam=readOpponentTeam(null,opponent);
  st.rot=parseInt($("startRotation").value.slice(1),10)||1;
  st.setStart={rot:st.rot,serving:serv,lineup:clone(st.lineup),roles:clone(st.roles)};
  st.serving=serv;st.started=true;
@@ -382,6 +579,189 @@ function renderNav(){
  $("setNav").innerHTML=nums.map(n=>`<button data-view="${n}" class="${view===n?"primary":""}">S${n}</button>`).join("")+`<button data-view="live" class="${view==="live"?"primary":""}">LIVE</button><button data-view="match" class="${view==="match"?"primary":""}">MATCH</button>`;
  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view==="live"||b.dataset.view==="match"?b.dataset.view:+b.dataset.view;render()})
 }
+const FIELD_POINTS={
+ 1:{x:0.8,y:0.8},2:{x:0.8,y:0.25},3:{x:0.5,y:0.25},
+ 4:{x:0.2,y:0.25},5:{x:0.2,y:0.8},6:{x:0.5,y:0.8}
+};
+const RULE_POSITIONS=[1,2,3,4,5,6];
+let tacticsSelection={rotation:null,phase:"k1-pre",lane:"IV"};
+let flowCourt,liveCourt,timeoutCourt,matchplanFocus;
+
+function freshWithPreferences(){
+ const match=fresh();
+ if(st.tacticalDefaults)match.tacticalDefaults=clone(st.tacticalDefaults);
+ if(st.matchplan)match.matchplan=clone(st.matchplan);
+ return match;
+}
+
+function formationFor(rotation,phase,lane){
+ const steps=rotationSteps(st.rot,rotation);
+ const ownByPosition=Object.fromEntries(st.lineup.map(id=>{
+  const position=(courtPos(id)-1-steps+6)%6+1;
+  return [position,id];
+ }));
+ const roles=Object.fromEntries(RULE_POSITIONS.map(position=>[position,roleOf(ownByPosition[position])]));
+ const liberoPosition=rotation===st.rot&&st.liberoActive?courtPos(st.liberoOnCourt):null;
+ const k1=globalThis.EVV_FORMATIONS.k1(roles,liberoPosition);
+ const k2=globalThis.EVV_FORMATIONS.k2(lane);
+ const positions=(phase==="k1-pre"?k1?.preServe:phase==="k1-post"?k1?.postServe:phase==="k2"?k2?.positions:null)||FIELD_POINTS;
+ const players=RULE_POSITIONS.flatMap(position=>{
+  const evvId=liberoPosition===position?st.liberoOnCourt:ownByPosition[position];
+  const other=opponentAt(position);
+  return [
+   {id:`p${position}`,team:"EVV",position,number:jersey(evvId),libero:evvId===st.liberoOnCourt,name:nm(evvId),...positions[position]},
+   {id:`p${position}`,team:"Gegner",position,number:other.number||"?",libero:other.libero??other.role==="L",name:opponent.name,...FIELD_POINTS[position]},
+  ];
+ });
+ return {k1,k2,players,positions};
+}
+
+function tacticsDrawingKey(formation,phase,rotation,lane){
+ return [phase,formation.k1?.id||`R${rotation}`,phase==="k2"?lane:""].filter(Boolean).join(":");
+}
+
+function defaultTacticsDrawing(formation,phase){
+ const point=p=>({x:p.x,y:(1+p.y)/2});
+ const arrows=[];
+ if(formation.k1&&phase.startsWith("k1-")){
+  const {setterRun,attackRoutes}=formation.k1;
+  arrows.push({id:"setter-run",type:"run",from:point(setterRun[0]),to:point(setterRun[1])});
+  for(const {position,from,to} of attackRoutes){
+   arrows.push({id:`attack-${position}`,type:"attack",from:point(from),to:point(to)});
+  }
+ }
+ return {arrows,positions:{}};
+}
+
+function tacticMode(){
+ const current=st.serving?"k2":"k1-pre";
+ const formation=formationFor(st.rot,current,"IV");
+ const key=tacticsDrawingKey(formation,current,st.rot,"IV");
+ return {formation,drawing:st.tacticalLayouts?.[key]||st.tacticalDefaults?.[key]||defaultTacticsDrawing(formation,current)};
+}
+
+function mountLiveCourt(root,editable=false){
+ const {formation,drawing}=tacticMode();
+ const players=editable?formation.players.map(player=>({...player,...FIELD_POINTS[player.position]})):formation.players;
+ return globalThis.EVVCourtBoard.mount(root,{
+  mode:"live",players,drawing:editable?undefined:drawing,
+  label:editable?"Aktuelle Regelpositionen beider Mannschaften":"Taktische Stellung beider Mannschaften",
+  onPlayerSelect:editable?player=>{
+   if(player.team==="Gegner")editOpponentPlayer(player.position,closeModal);
+   else if(player.libero)liberoPlanner();
+  }:undefined,
+ });
+}
+
+function lineupView(){
+ if(!st.started)return $("flow").innerHTML="<h2>Aufstellung</h2><p>Ein Spiel starten, um die Startsechs und Feldpositionen anzuzeigen.</p>";
+ if(view!=="live")return historical();
+ $("flow").innerHTML='<h2>Aufstellung</h2><div id="lineupCourt"></div><div class="tacticActions"><button id="lineupSub">EVV-Wechsel</button><button id="lineupLibero">EVV-Libero</button><button id="lineupOpponent">Gegneraufstellung</button></div>';
+ if(globalThis.EVVCourtBoard&&globalThis.EVV_FORMATIONS)flowCourt=mountLiveCourt($("lineupCourt"),true);
+ $("lineupSub").onclick=substitute;
+ $("lineupLibero").onclick=liberoPlanner;
+ $("lineupOpponent").onclick=()=>opponentCourt(true);
+}
+
+function tacticsView(){
+ if(!st.started)return $("flow").innerHTML="<h2>Taktik</h2><p>Ein Spiel starten, um die Rotationen aus der Startsechs abzuleiten.</p>";
+ if(view!=="live")return historical();
+ if(!globalThis.EVVCourtBoard||!globalThis.EVV_FORMATIONS)return coach();
+ const {rotation:preview,phase,lane}=tacticsSelection;
+ const rotation=preview||st.rot;
+ const formation=formationFor(rotation,phase,lane);
+ const key=tacticsDrawingKey(formation,phase,rotation,lane);
+ const drawing=st.tacticalLayouts?.[key]||st.tacticalDefaults?.[key]||defaultTacticsDrawing(formation,phase);
+ const phases=[["k1-pre","K1 · vor dem Aufschlag"],["k1-post","K1 · nach dem Aufschlag"],["k2","K2 · Abwehr"]];
+ const options=(values,current)=>values.map(([value,label])=>`<option value="${value}" ${value===current?"selected":""}>${label}</option>`).join("");
+ const info=phase==="k2"?`Block: ${formation.k2.block.map(p=>"P"+p).join(", ")} · Nahsicherung: ${formation.k2.nearCover.map(p=>"P"+p).join(", ")}`:
+  formation.k1?`Läufer ${formation.k1.id.split("_")[1]} · Zuspiel P${formation.k1.setterPosition} · Annahme ${formation.k1.receivers.map(p=>"P"+p).join(", ")}`:"Kein eindeutiger Zuspieler";
+ $("flow").innerHTML=`<h2>Taktikeditor</h2><div class="tactics-options"><label>Rotation<select id="tacticsRotation">${options([["","Aktuell (R"+st.rot+")"],...RULE_POSITIONS.map(p=>[p,"R"+p])],preview||"")}</select></label><label>Phase<select id="tacticsPhase">${options(phases,phase)}</select></label>${phase==="k2"?`<label>Gegnerangriff<select id="tacticsLane">${options(["IV","III","II","I"].map(side=>[side,side]),lane)}</select></label>`:""}</div><p class="small" id="tacticsInfo">${esc(info)}</p><p id="tacticsOverlap" class="tactics-overlap" role="status"></p><div id="tacticsCourt"></div><div class="tacticActions"><button id="tacticsSaveDefault">Als Teamvorlage speichern</button><button id="tacticsReset">Vorlage laden</button><button id="tacticsNotes">Stiftnotizen</button><button id="tacticsLegacy">Coach und Skizzen</button></div>`;
+ function overlap(value){
+  if(phase!=="k1-pre")return [];
+  return globalThis.EVV_FORMATIONS.validateOverlap(Object.fromEntries(RULE_POSITIONS.map(position=>[
+   position,value.positions?.[`EVV:p${position}`]||formation.positions[position],
+  ])));
+ }
+ function notifyOverlap(value){
+  const errors=overlap(value);
+  $("tacticsOverlap").textContent=phase==="k1-pre"?(errors.join(" ")||"Aufstellungsreihenfolge geprüft."):"";
+  $("tacticsOverlap").classList.toggle("invalid",errors.length>0);
+  return errors;
+ }
+ flowCourt=globalThis.EVVCourtBoard.mount($("tacticsCourt"),{
+  mode:"editor",players:formation.players,drawing,label:"Taktikvorlage beider Mannschaften",
+  validateChange:value=>notifyOverlap(value).join(" ")||true,
+  onChange:value=>{
+   st.tacticalLayouts={...st.tacticalLayouts,[key]:value};
+   notifyOverlap(value);
+   saveLocal();
+  },
+ });
+ notifyOverlap(drawing);
+ $("tacticsRotation").onchange=event=>{tacticsSelection.rotation=Number(event.target.value)||null;render()};
+ $("tacticsPhase").onchange=event=>{tacticsSelection.phase=event.target.value;render()};
+ if($("tacticsLane"))$("tacticsLane").onchange=event=>{tacticsSelection.lane=event.target.value;render()};
+ $("tacticsSaveDefault").onclick=()=>{
+  const value=st.tacticalLayouts?.[key]||drawing;
+  if(notifyOverlap(value).length)return toast("Aufstellungsreihenfolge zuerst korrigieren");
+  st.tacticalDefaults={...st.tacticalDefaults,[key]:clone(value)};
+  saveLocal();
+  toast("Teamvorlage gespeichert");
+ };
+ $("tacticsReset").onclick=()=>{
+  const value=clone(st.tacticalDefaults?.[key]||defaultTacticsDrawing(formation,phase));
+  st.tacticalLayouts={...st.tacticalLayouts,[key]:value};
+  flowCourt.setDrawing(value);
+  notifyOverlap(value);
+  saveLocal();
+ };
+ $("tacticsNotes").onclick=pencilNotes;
+ $("tacticsLegacy").onclick=()=>{tab="coach";render()};
+}
+
+function matchplanContext(){
+ const rallies=allRallies();
+ return {match:st,rallies,metrics:globalThis.EVV_SCOUTING?.summarize(rallies),config:st.matchplan};
+}
+
+function matchplanView(){
+ $("flow").innerHTML='<h2>Matchplan</h2><div id="matchplanEditor"></div>';
+ globalThis.EVV_MATCHPLAN?.mount($("matchplanEditor"),{
+  ...matchplanContext(),
+  focus:matchplanFocus,
+  onChange:value=>{st.matchplan=value;saveLocal();renderLiveContext()},
+ });
+ matchplanFocus=null;
+}
+
+function renderLiveContext(){
+ const panel=$("liveCourtPanel"),pacer=$("livePacer");
+ if(!panel||!pacer||!globalThis.EVVCourtBoard||!globalThis.EVV_FORMATIONS)return;
+ const show=st.started&&view==="live"&&tab==="rally"&&!draft.step;
+ panel.hidden=!show;
+ pacer.hidden=!show;
+ liveCourt?.destroy();
+ if(!show)return;
+ liveCourt=panel.open?mountLiveCourt($("liveCourt")):null;
+ globalThis.EVV_MATCHPLAN?.mountLive(pacer,{
+  ...matchplanContext(),
+  onDetails:section=>{matchplanFocus=section;tab="matchplan";render()},
+ });
+ panel.ontoggle=()=>{
+  liveCourt?.destroy();
+  liveCourt=panel.open&&!panel.hidden?mountLiveCourt($("liveCourt")):null;
+ };
+}
+
+function showTimeoutCourt(){
+ if(!globalThis.EVVCourtBoard||!globalThis.EVV_FORMATIONS)return;
+ timeoutCourt?.destroy();
+ modal(`<h2>Auszeit · ${st.e}:${st.o}</h2><p class="small">${timeoutSummary()}</p><div id="timeoutCourt"></div><div class="grid2"><button id="timeoutNotes">Stiftnotizen</button><button id="timeoutClose">Zurück zum Spiel</button></div>`);
+ timeoutCourt=mountLiveCourt($("timeoutCourt"));
+ $("timeoutNotes").onclick=()=>{closeModal();pencilNotes()};
+ $("timeoutClose").onclick=()=>{closeModal();tab="rally";render()};
+}
 function B(label,act,cls=""){return `<button class="${cls}" data-act="${esc(act)}">${label}</button>`}
 function flowHead(title){return `<div class="flowTitle"><button class="backBtn" data-act="back">← Zurück</button><h2>${title}</h2><span></span></div>`}
 function bindActs(){document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>action(b.dataset.act))}
@@ -390,18 +770,26 @@ function pushDraft(){draftHistory.push({draft:clone(draft),tab});if(draftHistory
 function draftBack(){const x=draftHistory.pop();if(!x)return toast("Kein vorheriger Rallye-Schritt");draft=x.draft;tab=x.tab;render()}
 function clearDraftHistory(){draftHistory=[]}
 function secondBallPlayers(side){return side==="EVV"?active():[]}
+function suggestedSetter(){
+ const firstTouch=(draft.chain||[]).at(-1);
+ const candidates=active().filter(id=>roleOf(id)==="Z"&&id!==firstTouch?.player);
+ return candidates.length===1?candidates[0]:"";
+}
 function action(s){
  const a=s.split("|");
  if(a[0]==="back")return draftBack();
  if(a[0]==="liberoPlanner")return liberoPlanner();
  if(a[0]==="opponentCourt")return opponentCourt(true);
+ if(a[0]==="opponentLineup"){tab="lineup";return render()}
+ if(a[0]==="opponentLibero")return editOpponentLibero();
  if(st.liberoPendingReturn)return liberoPlanner();
+ if(st.opponentTeam?.replacement?.pending)return editOpponentLibero();
  if(!["quick"].includes(a[0]))pushDraft();
  if(a[0]==="rec"){
    draft={step:"evvBall2",phase:"K1",receiver:a[1],reception:a[2],chain:[{side:"EVV",type:"Reception",player:a[1],quality:a[2]}]};if(a[2]==="A0")return commit("Gegner",Object.assign({},draft,{event:"Reception",result:"DIRECT_ERROR"}));render()
  }
  else if(a[0]==="b2"){
-   if(a[1]==="SET"){draft.step="evvSet";render()}
+   if(a[1]==="SET"){draft.step="evvSet";draft.setterChoice=suggestedSetter();render()}
    else if(a[1]==="OVER"){draft.secondBallKind="SECOND";draft.step="evvSecondBallPlayer";render()}
    else {draft.freeBallKind=a[1];draft.step="evvFreeBallPlayer";render()}
  }
@@ -412,7 +800,13 @@ function action(s){
    if(a[1]==="ERROR")return commit("Gegner",Object.assign({},draft,{event:"SecondBall",result:"ERROR"}));
    draft.chain=(draft.chain||[]).concat({side:"EVV",type:"SecondBallResult",result:"CONTINUE"});draft.step="oppDefense";tab="opponent";render()
  }
- else if(a[0]==="es"){draft.setterTarget=a[1];draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Set",target:a[1]});draft.step="evvAttack";render()}
+ else if(a[0]==="es"){
+  if(!attackOptions().some(option=>option.zone===a[1]))return;
+  const player=active().includes(draft.setterChoice)?draft.setterChoice:null;
+  draft.setterTarget=a[1];
+  draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Set",target:a[1],player});
+  draft.step="evvAttack";render()
+ }
  else if(a[0]==="att"){if(!attackOptions().some(x=>x.id===a[1]&&x.zone===a[2]))return toast("Angriffsweg in dieser Rotation nicht zulässig");draft.attacker=a[1];draft.zone=a[2];draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Attack",player:a[1],route:a[2]});draft.step="evvAttackResult";render()}
  else if(a[0]==="fin"){
    if(a[1]==="KILL"){setLastAttackResult("KILL");let d=Object.assign({},draft,{event:"Attack",result:"KILL"});pendingMark={w:"EVV",data:d};courtPicker();return}
@@ -429,7 +823,8 @@ function action(s){
    else{draft={step:"oppReception",event:"Serve",serve:"IN",server:currentServerId(),phase:"K2",chain:[{side:"EVV",type:"Serve",player:currentServerId(),result:"IN"}]};tab="opponent";render()}
  }
  else if(a[0]==="or"){
-   draft.chain=(draft.chain||[]).concat({side:"Gegner",type:"Reception",player:a[1],quality:a[2]});
+   const opponentPlayer=[1,2,3,4,5,6].map(opponentAt).find(p=>p.number&&"#"+p.number===a[1]);
+   draft.chain=(draft.chain||[]).concat({side:"Gegner",type:"Reception",player:a[1],playerId:opponentPlayer?.id,quality:a[2]});
    draft=Object.assign({},draft,{step:"oppBall2",event:"OpponentReception",receiver:a[1],reception:a[2]});if(a[2]==="A0")return commit("EVV",Object.assign({},draft,{result:"DIRECT_ERROR"}));render()
  }
  else if(a[0]==="a0"){
@@ -456,9 +851,17 @@ function action(s){
  else if(a[0]==="ebc"){draft.blocker=a[1];draft.step="evvBlockResult";render()}
  else if(a[0]==="ebr"){if(a[1]==="TOOLED"){draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Block",player:draft.blocker,result:"TOOLED"});return commit("Gegner",Object.assign({},draft,{event:"OpponentAttack",result:"BLOCK_OUT",blocker:draft.blocker}))}
  else if(a[1]==="POINT"){draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Block",player:draft.blocker,result:"BLOCK"});return commit("EVV",Object.assign({},draft,{event:"OpponentAttack",result:"BLOCK",blocker:draft.blocker}))}draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Block",player:draft.blocker,result:"TOUCH"});if(a[1]==="EVV"){draft.step="evvDefense";tab="rally"}else{draft.step="oppDefense";tab="opponent"}render()}
- else if(a[0]==="ed"){draft.defender=a[1];draft.defense=a[2];draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Defense",player:a[1],quality:a[2]});draft.step="evvBall2";render()}
+ else if(a[0]==="ed"){draft.defender=a[1];draft.defense=a[2];draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Defense",player:a[1],quality:a[2]});draft.step=a[2]==="D0"?"evvD0Decision":"evvBall2";render()}
  else if(a[0]==="blk"){if(!front().includes(a[1]))return toast("Blocker steht nicht in der Vorderreihe");draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Block",player:a[1],result:"BLOCK"});commit("EVV",Object.assign({},draft,{event:"OpponentAttack",result:"BLOCK",blocker:a[1]}))}
- else if(a[0]==="od"){draft.chain=(draft.chain||[]).concat({side:"Gegner",type:"Defense",quality:a[1]});draft.step="oppBall2";render()}
+ else if(a[0]==="od"){draft.chain=(draft.chain||[]).concat({side:"Gegner",type:"Defense",quality:a[1]});draft.step=a[1]==="D0"?"oppD0Decision":"oppBall2";render()}
+ else if(a[0]==="d0"&&["evvD0Decision","oppD0Decision"].includes(draft.step)){
+  const evv=draft.step==="evvD0Decision";
+  if(a[1]==="LOST"){
+   draft.chain.at(-1).result="DIRECT_ERROR";
+   return commit(evv?"Gegner":"EVV",Object.assign({},draft,{event:evv?"Defense":"OpponentDefense",result:"DIRECT_ERROR"}));
+  }
+  draft.step=evv?"evvBall2":"oppBall2";render()
+ }
 }
 function rally(){
  if(!st.started)return $("flow").innerHTML="<h2>Bereit</h2><p>Spiel einrichten und starten.</p>";
@@ -474,13 +877,18 @@ function rally(){
  if(draft.step==="evvDefense"){
    let h=flowHead("EVV · Abwehrqualität");active().forEach(id=>h+=`<div class="row"><b>${esc(nm(id))}</b>${["D3","D2","D1","D0"].map(q=>B(q,`ed|${id}|${q}`,q==="D3"?"good":q==="D0"?"bad":"")).join("")}</div>`);$("flow").innerHTML=h;bindActs();return
  }
+ if(draft.step==="evvD0Decision"){$("flow").innerHTML=flowHead("EVV D0 · Ist der Ball noch spielbar?")+`<div class="grid2">${B("DIREKTER PUNKT GEGNER","d0|LOST","bad")}${B("BALL GERETTET · WEITER","d0|SAVED","blue")}</div>`;bindActs();return}
  if(draft.step==="evvA0Decision"){$("flow").innerHTML=flowHead("A0 · Ist der Ball noch spielbar?")+`<div class="grid2">${B("DIREKTER PUNKT GEGNER","a0|LOST","bad")}${B("BALL GERETTET · WEITER","a0|SAVED","blue")}</div>`;bindActs();return}
  if(draft.step==="evvBall2"){$("flow").innerHTML=flowHead("EVV · 2. Ball")+`<div class="grid2">${B("ZUSPIEL","b2|SET","primary")}${B("2. BALL RÜBER","b2|OVER","blue")}${B("DANKEBALL RÜBER","b2|FREE","blue")}${B("NOTBALL / ANGESCHNITTEN","b2|CUT","blue")}</div>`;bindActs();return}
  if(draft.step==="evvFreeBallPlayer"){$("flow").innerHTML=flowHead(draft.freeBallKind==="CUT"?"EVV · Notball / angeschnitten rüber":"EVV · Dankeball rüber")+`<div class="eligibleNote">Kein Punkt: Ball geht zum Gegner, Rallye läuft weiter.</div><div class="grid3">${active().map(id=>B(`${esc(nm(id))} #${jersey(id)} · P${courtPos(id)}`,`fbp|${id}`)).join("")}</div>`;bindActs();return}
  if(draft.step==="evvSecondBallPlayer"){$("flow").innerHTML=flowHead("EVV · Wer spielt den 2. Ball rüber?")+`<div class="grid3">${active().map(id=>B(`${esc(nm(id))} #${jersey(id)} · P${courtPos(id)}`,`b2p|${id}`)).join("")}</div>`;bindActs();return}
  if(draft.step==="evvSecondBallResult"){$("flow").innerHTML=flowHead(`${esc(nm(draft.secondBallPlayer))} · 2. Ball von P${courtPos(draft.secondBallPlayer)}`)+`<div class="grid3">${B("PUNKT","b2r|KILL","good")}${B("GEGNER VERTEIDIGT","b2r|CONTINUE","blue")}${B("FEHLER","b2r|ERROR","bad")}</div>`;bindActs();return}
  if(draft.step==="evvSet"){
-   const opts=attackOptions();$("flow").innerHTML=flowHead("EVV · Zuspiel / Angriffsweg")+`<div class="eligibleNote">Angriffsweg nach Rolle + aktueller Vorder-/Hinterreihe: AA→IV, MB→III, D→II; Hinterfeld Pipe/P6 bzw. I/P1.</div><div class="grid3">${opts.map(o=>B(`${o.zone} · ${esc(nm(o.id))} · P${o.pos}`,`es|${o.zone}`)).join("")}</div>`;bindActs();return}
+   const opts=attackOptions(),firstTouch=(draft.chain||[]).at(-1)?.player;
+   const setters=active().filter(id=>id!==firstTouch);
+   $("flow").innerHTML=flowHead("EVV · Zuspiel / Angriffsweg")+`<label>Zuspiel durch <select id="rallySetter"><option value="">Unbekannt</option>${setters.map(id=>`<option value="${esc(id)}" ${id===draft.setterChoice?"selected":""}>${esc(nm(id))}</option>`).join("")}</select></label><div class="grid3">${opts.map(o=>B(`${o.zone} · ${esc(nm(o.id))} · P${o.pos}`,`es|${o.zone}`)).join("")}</div>`;
+   $("rallySetter").onchange=event=>{draft.setterChoice=event.target.value};bindActs();return
+ }
  if(draft.step==="evvAttack"){
    let ao=attackCandidates(draft.setterTarget);$("flow").innerHTML=flowHead(`EVV · Angriff ${esc(draft.setterTarget||"")}`)+`<div class="eligibleNote">Rollen- und rotationsgebunden; K1 und Transition werden getrennt behandelt.</div><div class="grid2">${ao.map(o=>B(`${esc(nm(o.id))} · ${o.zone} · P${o.pos}`,`att|${o.id}|${o.zone}`)).join("")||"<p>Keine zulässige Angriffsoption.</p>"}</div>`;bindActs();return
  }
@@ -488,6 +896,10 @@ function rally(){
  const liberoButton=`<button type="button" data-act="liberoPlanner" class="liberoK1Btn">${st.liberoPendingReturn?"Libero-Rückkehr erfassen":"Libero verwalten"}</button>`;
  if(st.liberoPendingReturn){
   $("flow").innerHTML=`<h2>${st.serving?"K2 · Aufschlag":"K1 · Annahme"}</h2><p>${esc(nm(st.liberoReplacedId))} kehrt vor der nächsten Rallye zurück.</p>${liberoButton}`;
+  bindActs();return;
+ }
+ if(st.opponentTeam?.replacement?.pending){
+  $("flow").innerHTML=`<h2>Gegner-Libero</h2><p>Die Rückkehr des Feldspielers ist vor der nächsten Rallye fällig.</p>${B("Gegner-Libero-Rückkehr erfassen","opponentLibero","primary")}`;
   bindActs();return;
  }
  if(!st.serving){
@@ -501,13 +913,16 @@ function opponentTab(){
  if(draft.step==="oppA0Decision"){$("flow").innerHTML=flowHead("Gegner A0 · Ball verloren?")+`<div class="grid2">${B("DIREKTER PUNKT EVV","oa0|LOST","good")}${B("GEGNER RETTET · WEITER","oa0|SAVED","blue")}</div>`;bindActs();return}
  if(!st.started)return $("flow").innerHTML="<h2>Gegner</h2><p>Gegnerdaten im Setup festlegen.</p>";
  if(view!=="live")return historical();
+ if(draft.step==="oppD0Decision"){$("flow").innerHTML=flowHead("Gegner D0 · Ist der Ball noch spielbar?")+`<div class="grid2">${B("DIREKTER PUNKT EVV","d0|LOST","good")}${B("GEGNER RETTET · WEITER","d0|SAVED","blue")}</div>`;bindActs();return}
  if(draft.step==="oppDefense"){$("flow").innerHTML=flowHead(`${esc(opponent.name)} · Abwehr`)+`<div class="grid4">${["D3","D2","D1","D0"].map(q=>B(q,`od|${q}`,q==="D3"?"good":q==="D0"?"bad":"")).join("")}</div>`}
- else if(draft.step==="oppReception"){$("flow").innerHTML=flowHead("Gegner · Annahme nach EVV-Aufschlag")+opponentReceivers().map(r=>`<div class="row"><b>${esc(r)}${(opponent.liberos||[]).includes(r)?" · L":""}</b>${["A3","A2","A1","A0"].map(q=>B(q,`or|${r}|${q}`,q==="A0"?"bad":"")).join("")}</div>`).join("")}
+ else if(draft.step==="oppReception"){
+  $("flow").innerHTML=flowHead("Gegner · Annahme nach EVV-Aufschlag")+[...opponentReceivers(),""].map(r=>`<div class="row"><b>${esc(r||"Unbekannt")}${r&&(opponent.liberos||[]).includes(r)?" · L":""}</b>${["A3","A2","A1","A0"].map(q=>B(q,`or|${r}|${q}`,q==="A0"?"bad":"")).join("")}</div>`).join("");
+ }
  else if(draft.step==="oppBall2")$("flow").innerHTML=flowHead(`${esc(opponent.name)} · 2. Ball`)+`<div class="grid2">${B("ZUSPIEL","ob2|SET","primary")}${[1,2,3,4,5,6].map(p=>B(`2. BALL RÜBER · P${p}`,`ob2|OVER|${p}`,"blue")).join("")}${[1,6,5].map(p=>B(`DANKEBALL · P${p}`,`ob2|FREE|${p}`,"blue")).join("")}${[1,6,5].map(p=>B(`NOTBALL / ANGESCHN. · P${p}`,`ob2|CUT|${p}`,"blue")).join("")}</div>`;
  else if(draft.step==="oppSecondBallResult")$("flow").innerHTML=flowHead(`${esc(opponent.name)} · 2. Ball Ergebnis`)+`<div class="grid3">${B("PUNKT GEGNER","ob2r|KILL","bad")}${B("EVV ABWEHR","ob2r|CONTINUE","blue")}${B("FEHLER GEGNER","ob2r|ERROR","good")}</div>`;
  else if(draft.step==="oppSet")$("flow").innerHTML=flowHead(`${esc(opponentSetter())} · Zuspiel wohin?`)+`<div class="grid4">${["IV","III","II","PIPE","I"].map(z=>B(z,`os|${z}`)).join("")}</div>`;
  else if(draft.step==="oppAttack")$("flow").innerHTML=flowHead(`Gegnerangriff ${esc(draft.setterTarget||"")}`)+`<div class="grid2">${B("KILL Gegner","of|KILL","bad")}${B("EVV BLOCK","of|BLOCK","good")}${B("Fehler Gegner","of|ERROR","good")}${B("EVV ABWEHR · Rallye weiter","of|DEFENSE","blue")}</div>`;
- else $("flow").innerHTML=`<h2>${esc(opponent.name)}</h2>${B("Gegneraufstellung","opponentCourt","primary")}`;
+ else $("flow").innerHTML=`<h2>${esc(opponent.name)}</h2><div class="grid2">${B("Gegneraufstellung","opponentLineup","primary")}${B("Kill-Zonen und Skizze","opponentCourt")}</div>`;
  bindActs()
 }
 function pct(a,n){return n?Math.round(a/n*100)+"%":"–"}
@@ -592,7 +1007,7 @@ function liberoPlanner(){
  const players=st.liberoIds.filter(id=>id!==current);
  const summary=st.liberoPendingReturn?"Rückkehr fällig: "+nm(replaced):current?nm(current)+" ersetzt "+nm(replaced):"Kein Libero auf dem Feld";
  const entry=candidates.length&&players.length?`<label>Libero<select id="lpLib">${players.map(id=>`<option value="${esc(id)}">${esc(nm(id))} #${jersey(id)}</option>`).join("")}</select></label><label>Ersetzt<select id="lpMB">${candidates.map(id=>`<option value="${esc(id)}">${esc(nm(id))} · ${esc(roleOf(id))} · P${courtPos(id)}</option>`).join("")}</select></label><button id="lpSave" class="primary">${current?"Libero-Wechsel erfassen":"Libero-Eintritt erfassen"}</button>`:"";
- const history=st.events.filter(e=>e.type==="libero"&&e.set===st.set).map(e=>{
+ const history=st.events.filter(e=>e.type==="libero"&&e.team!=="Gegner"&&e.set===st.set).map(e=>{
   const label=e.action==="return"?nm(e.replaced)+" zurück":e.action==="switch"?nm(e.previousLibero)+" → "+nm(e.libero):nm(e.libero)+" für "+nm(e.replaced);
   return `<div class="small">${esc(e.score)} · P${e.pos} · ${esc(label)}</div>`;
  }).join("");
@@ -743,11 +1158,14 @@ function editOpponentJerseys(){
  const positions=[1,2,3,4,5,6];
  modal(`<h2>Gegner · Trikotnummern nach Position</h2><p class="small">Die Nummern folgen dem gegnerischen Aufschlagwechsel.</p><div class="grid3">${positions.map(p=>`<label>P${p}<input inputmode="numeric" maxlength="5" id="oppNum${p}" value="${esc(opponentAt(p).number)}"></label>`).join('')}</div><button id="saveOppNum" class="primary">Speichern</button>`);
  $('saveOppNum').onclick=()=>{
+  if(!canRecordBetweenRallies())return;
   const numbers=positions.map(p=>$('oppNum'+p).value.trim());
   if(numbers.some(n=>!/^\d{0,5}$/.test(n)))return toast("Trikotnummern als Zahlen eingeben");
   const assigned=numbers.filter(Boolean);
   if(new Set(assigned).size!==assigned.length)return toast("Jede Trikotnummer nur einmal vergeben");
-  opponent.positionNumbers=Object.fromEntries(positions.map((p,i)=>[opponentSlot(p),numbers[i]]));
+  const team=opponentTeam(),ids=positions.map(p=>opponentAt(p).id);
+  if(assigned.some(number=>Object.values(team.players).some(p=>!ids.includes(p.id)&&p.number===number)))return toast("Trikotnummer ist bereits an einen Spieler außerhalb des Felds vergeben");
+  ids.forEach((id,i)=>{team.players[id].number=numbers[i]});
   closeModal();render();
  };
 }
@@ -789,7 +1207,52 @@ function opponentTrend(rr){
  const halves=[rr.slice(-10,-5),rr.slice(-5)];
  return `<h3>Gegner · Verlauf</h3><div class="statCards"><div class="statCard"><span>Annahme positiv</span><b>${pct(good,receptions.length)}</b><small>n=${receptions.length}</small></div><div class="statCard"><span>Angriffe erfasst</span><b>${attacks.length}</b></div><div class="statCard"><span>Aufschläge erfasst</span><b>${serves.length}</b></div><div class="statCard"><span>Letzte 5 Punkte</span><b>${halves[1].filter(x=>x.winner!=="EVV").length}/5</b></div></div><p class="small">Gegnerkennzahlen zeigen nur ausdrücklich erfasste Aktionen. Fehlende Daten werden nicht geschätzt.</p>`;
 }
-function stats(){let rr,label,marks;if(view==="match"||view==="live"){rr=allRallies();label=view==="match"?"MATCH":"LIVE / MATCH";marks=allMarks()}else{rr=ralliesForSet(view);label=`SATZ ${view}`;marks=marksForSet(view)}$("flow").innerHTML=fullStatsFrom(rr,label)+trendPanel(rr)+opponentTrend(rr)+opponentPlayerStats(rr)+`<h3>EVV Zielkarte</h3><div id="statCourt" class="court"><div class="courtHint">NETZ ↑ · Landepunkte · ↓ GRUNDLINIE</div></div>`;setTimeout(()=>{marks.forEach(m=>{let d=document.createElement("span");d.className="mark";d.style.left=m.x*100+"%";d.style.top=m.y*100+"%";$("statCourt").appendChild(d)})},0)}
+function renderScoutingAnalysis(rallies){
+ const api=globalThis.EVV_SCOUTING,mount=$("scoutingAnalysis");
+ if(!api||!mount)return;
+ const result=api.summarize(rallies);
+ const setters=[...new Set(result.sets.map(set=>set.setter).filter(Boolean))];
+ const metric=({count,total})=>`${count}/${total} · ${pct(count,total)}`;
+ mount.innerHTML=`
+  <h2>Zuspieler-Cockpit</h2>
+  <div class="grid2"><label>Zuspieler<select id="analysisSetter"><option value="">Alle</option>${setters.map(id=>`<option value="${esc(id)}">${esc(nm(id))}</option>`).join("")}<option value="__unknown">Unbekannt</option></select></label>
+  <label>Rallyestart<select id="analysisPhase"><option value="">K1 und K2</option><option>K1</option><option>K2</option></select></label></div>
+  <div id="analysisSetterDetails"></div>
+  <h2>Dankeball</h2>
+  <dl><dt>Dokumentierte Chancen</dt><dd>${result.freeBallPoint.total}</dd>
+  <dt>Organisierter Erstangriff</dt><dd>${metric(result.freeBallOrganized)}</dd>
+  <dt>Direkter Angriffspunkt</dt><dd>${metric(result.freeBallKill)}</dd>
+  <dt>Späterer Rallyegewinn</dt><dd>${metric(result.freeBallLater)}</dd>
+  <dt>Rallye gewonnen</dt><dd>${metric(result.freeBallPoint)}</dd></dl>
+  <p class="small">Jeder dokumentierte gegnerische Dankeball ist eine Chance. Mehrere Chancen können zum selben gewonnenen Ballwechsel gehören.</p>`;
+ const update=()=>{
+  const selected=$("analysisSetter").value;
+  const setter=selected==="__unknown"?null:selected||undefined;
+  const {targets,middle}=api.setterStats(result.sets,{setter,phase:$("analysisPhase").value});
+  $("analysisSetterDetails").innerHTML=`
+   <div style="overflow-x:auto"><table class="statsTable"><thead><tr><th>Zuspielziel</th><th>Pässe</th><th>Angriffspunkte</th><th>Angriffsfehler</th></tr></thead>
+   <tbody>${targets.map(row=>`<tr><th scope="row">${row.target}</th><td>${metric(row.share)}</td><td>${metric(row.points)}</td><td>${metric(row.errors)}</td></tr>`).join("")}</tbody></table></div>
+   <h3>Mitte nach Annahmequalität</h3><div class="statCards">${middle.map(row=>`<div class="statCard"><span>${row.quality}</span><b>${metric(row)}</b></div>`).join("")}</div>
+   <p class="small">A+ = A3, A~ = A2, A− = A1. Die Mitte-Quote zählt das erste dokumentierte Zuspiel nach der Annahme. Der Angriffserfolg beschreibt die Folgeaktion. Eine technische Zuspielbewertung ist separat.</p>`;
+ };
+ $("analysisSetter").onchange=update;
+ $("analysisPhase").onchange=update;
+ update();
+}
+function stats(){
+ let rr,label,marks;
+ if(view==="match"||view==="live"){
+  rr=allRallies();label=view==="match"?"MATCH":"LIVE / MATCH";marks=allMarks();
+ }else{
+  rr=ralliesForSet(view);label=`SATZ ${view}`;marks=marksForSet(view);
+ }
+ $("flow").innerHTML=`<section id="scoutingAnalysis" aria-label="Zuspiel und Dankeball"></section>`+fullStatsFrom(rr,label)+trendPanel(rr)+opponentTrend(rr)+opponentPlayerStats(rr)+`<h3>EVV Zielkarte</h3><div id="statCourt" class="court"><div class="courtHint">NETZ ↑ · Landepunkte · ↓ GRUNDLINIE</div></div>`;
+ renderScoutingAnalysis(rr);
+ const court=$("statCourt");
+ for(const mark of marks){
+  const point=document.createElement("span");point.className="mark";point.style.left=mark.x*100+"%";point.style.top=mark.y*100+"%";court.appendChild(point);
+ }
+}
 function zoneCenter(z){
  const col=(z-1)%3,row=Math.floor((z-1)/3);
  return [(col+.5)/3,(row+.5)/3]
@@ -843,7 +1306,7 @@ function applySub(out,inn,voice){
 }
 function substitute(){
  if(!canRecordBetweenRallies())return toast("Wechsel nur zwischen Rallyes im laufenden Satz");
- const history=st.events.filter(e=>e.type==="sub"&&e.set===st.set);
+ const history=st.events.filter(e=>e.type==="sub"&&e.team!=="Gegner"&&e.set===st.set);
  const hist=history.length?history.map(e=>`<div class="small">${esc(e.score)} · ${esc(nm(e.out))} raus → ${esc(nm(e.inn))} rein${e.return?" (Rückwechsel)":""}</div>`).join(""):"<p class='small'>Noch keine Wechsel in diesem Satz.</p>";
  modal(`<h2>Spielerwechsel · Satz ${st.set}</h2><p class="small">${st.subCount} von 6 regulären Wechseln · Rückwechsel nur mit ursprünglichem Partner.</p><label>RAUS<select id="subOut">${st.lineup.map(id=>`<option value="${id}">${esc(nm(id))} · P${courtPos(id)}${(st.liberoActive||st.liberoPendingReturn)&&id===st.liberoReplacedId?" · Libero-Rückkehr zuerst erfassen":""}</option>`).join("")}</select></label><label>REIN<select id="subIn"></select></label><div class="grid2"><button id="cancelSub">Abbrechen</button><button id="doSub" class="primary">Wechsel bestätigen</button></div><h3>Wechselhistorie</h3>${hist}`);
  const out=$("subOut"),inn=$("subIn"),confirm=$("doSub");
@@ -876,16 +1339,25 @@ function canStartNextSet(){return st.started&&st.setEnded&&!st.matchEnded&&st.se
 function prepareNextSet(){
  if(!canStartNextSet())return toast("Kein Satzwechsel möglich");
  const next=st.set+1;
- modal(`<h2>Satz ${next} · neue Startaufstellung</h2><p class="small">Jede Position frei wählen. Die bisherige Aufstellung ist vorausgewählt.</p><div class="grid2">${lineupEditor("ns",st.lineup)}</div><label>Startrotation<select id="nsRot">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===st.rot?"selected":""}>R${n}</option>`).join("")}</select></label><div class="grid2"><button id="nsRec">Gegner-Aufschlag · K1</button><button id="nsSrv" class="primary">EVV-Aufschlag · K2</button></div><button id="nsCancel">Abbrechen</button>`);
+ const team=opponentTeam();
+ const available=Object.values(team.players).filter(player=>!team.liberos.includes(player.id));
+ const opponentChoices=team.start.map((id,i)=>`<label>P${i+1}<select id="nsOpp${i}">${available.map(player=>{
+  const label=player.number?"#"+player.number:`Unbekannt · Startplatz ${team.start.indexOf(player.id)+1}`;
+  return `<option value="${esc(player.id)}" ${player.id===id?"selected":""}>${esc(label)} · ${esc(player.role)}</option>`;
+ }).join("")}</select></label>`).join("");
+ modal(`<h2>Satz ${next} · neue Startaufstellung</h2><p class="small">Jede Position frei wählen. Die bisherige Aufstellung ist vorausgewählt.</p><div class="grid2">${lineupEditor("ns",st.lineup)}</div><label>Startrotation EVV<select id="nsRot">${RULE_POSITIONS.map(n=>`<option value="${n}" ${n===st.rot?"selected":""}>R${n}</option>`).join("")}</select></label><details><summary>Gegner-Startsechs anpassen</summary><div class="grid3">${opponentChoices}</div></details><div class="grid2"><button id="nsRec">Gegner-Aufschlag · K1</button><button id="nsSrv" class="primary">EVV-Aufschlag · K2</button></div><button id="nsCancel">Abbrechen</button>`);
  const go=serv=>{
   if(!canStartNextSet())return toast("Kein Satzwechsel möglich");
   const picked=readLineupEditor("ns");if(!picked)return;const ids=picked.ids;
   const newRot=Number($("nsRot").value);
   if(!validRotation(newRot))return toast("Gültige Startrotation auswählen");
-  st.sets.push({set:st.set,e:st.e,o:st.o,oppRot:st.oppRot,rallies:clone(st.rallies),marks:clone(st.marks),start:clone(st.setStart),lineup:clone(st.lineup),roles:clone(st.roles),events:clone(st.events.filter(x=>Number(x.set)===st.set))});
+  const opponentStart=team.start.map((id,i)=>$("nsOpp"+i)?.value||id);
+  if(new Set(opponentStart).size!==6||opponentStart.some(id=>!available.some(player=>player.id===id)))return toast("Sechs verschiedene Gegner-Feldspieler wählen");
+  st.sets.push({set:st.set,e:st.e,o:st.o,oppRot:st.oppRot,opponentTeam:clone(opponentTeam()),rallies:clone(st.rallies),marks:clone(st.marks),start:clone(st.setStart),lineup:clone(st.lineup),roles:clone(st.roles),events:clone(st.events.filter(x=>Number(x.set)===st.set))});
   st.set=next;st.e=0;st.o=0;st.lineup=ids;st.roles=picked.roles;st.rot=newRot;st.oppRot=1;st.serving=serv;st.setEnded=false;st.matchEnded=false;
   st.liberoActive=false;st.liberoOnCourt="";st.liberoReplacedId="";st.liberoPendingReturn=false;
   st.receiveIds=[];st.receivePlans={};
+  nextOpponentSet(opponentStart);
   st.rallies=[];st.rallyUndo=[];st.marks=[];st.subPairs={};st.subCount=0;st.subUsed=[];st.setStart={rot:newRot,oppRot:st.oppRot,serving:serv,lineup:clone(ids),roles:clone(st.roles)};
   syncLiberoRotation();
   draft={};clearDraftHistory();pendingMark=null;tab="rally";view="live";closeModal();render();toast(`Satz ${next} gestartet`);
@@ -912,7 +1384,7 @@ function newMatch(){
  modal(`<h2>Neues Spiel beginnen</h2><p>${message}</p><div class="grid2">${invalidLocalSave?"":'<button id="nmExport">Backup exportieren</button>'}<button id="nmCancel">Abbrechen</button></div><button id="nmConfirm" class="danger">Neues Spiel ohne Übernahme starten</button>`);
  if(!invalidLocalSave)$("nmExport").onclick=exportData;
  $("nmCancel").onclick=closeModal;
- $("nmConfirm").onclick=()=>{invalidLocalSave=false;st=fresh();opponent={name:"Gegner",setter:"#",liberos:["#","#"],receivers:["#","#","#","#"]};draft={};draftHistory=[];pendingMark=null;tab="rally";view="live";closeModal();$("setup").classList.remove("hidden");setupUI();$("oppName").value="Gegner";["oppSetter","oppLibero1","oppLibero2","oppR1","oppR2","oppR3","oppR4"].forEach(id=>{if($(id))$(id).value=""});render();toast("Neues Spiel einrichten")};
+ $("nmConfirm").onclick=()=>{invalidLocalSave=false;st=freshWithPreferences();tacticsSelection={rotation:null,phase:"k1-pre",lane:"IV"};opponent={name:"Gegner",setter:"#",liberos:["#","#"],receivers:["#","#","#","#"]};draft={};draftHistory=[];pendingMark=null;tab="rally";view="live";closeModal();$("setup").classList.remove("hidden");setupUI();$("oppName").value="Gegner";["oppSetter","oppLibero1","oppLibero2","oppR1","oppR2","oppR3","oppR4"].forEach(id=>{if($(id))$(id).value=""});render();toast("Neues Spiel einrichten")};
 }
 function exportData(){
  const payload={schema:"EVV-QuickScout-1",version:APP_VERSION,exportedAt:new Date().toISOString(),opponent,match:st,roster};
@@ -927,8 +1399,14 @@ function printReport(){
 function rallyLabel(x){let a=[];if(x.serve)a.push(`Aufschlag ${x.serve}`);if(x.receiver&&x.reception)a.push(`Annahme ${x.receiver} ${x.reception}`);if(x.setterTarget)a.push(`Zuspiel ${x.setterTarget}`);if(x.attacker)a.push(`Angriff ${nm(x.attacker)} ${x.zone||""} ${x.result||""}`.trim());else if(x.event==="OpponentAttack")a.push(`Gegnerangriff ${x.result||""}`.trim());else if(!a.length)a.push(x.event||"Rally");return a.join(" → ")}
 function recent(){let r=allRallies().slice(-3).reverse();$("recent").innerHTML=`<h3>Letzte Rallys</h3><div class="history">${r.length?r.map(x=>`S${x.set} · ${esc(x.after)} · ${esc(rallyLabel(x))} · ${esc(x.winner)}`).join("<br>"):"Noch keine Rally"}</div>`}
 function render(persist=true){
- renderHeader();renderNav();document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
- if(tab==="rally")rally();else if(tab==="opponent")opponentTab();else if(tab==="coach")coach();else stats();recent();if($("finishedNew"))$("finishedNew").onclick=newMatch;
+ flowCourt?.destroy();flowCourt=null;
+ renderHeader();renderNav();document.querySelectorAll("[data-tab]").forEach(b=>{
+  const activeTab=b.dataset.tab===tab||(tab==="coach"&&b.dataset.tab==="tactics");
+  b.classList.toggle("active",activeTab);
+  b.setAttribute("aria-pressed",String(activeTab));
+ });
+ if(tab==="rally")rally();else if(tab==="lineup")lineupView();else if(tab==="opponent")opponentTab();else if(tab==="tactics")tacticsView();else if(tab==="coach")coach();else if(tab==="matchplan")matchplanView();else stats();
+ renderLiveContext();recent();if($("finishedNew"))$("finishedNew").onclick=newMatch;
  $("nextSet").disabled=!canStartNextSet();$("substitute").disabled=!canRecordBetweenRallies();$("timeout").disabled=!canRecordBetweenRallies();
  $("scoreFix").disabled=!canCorrectScore();
  if(persist)saveLocal();
@@ -937,21 +1415,58 @@ document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.
 $("startReceive").onclick=()=>start(false);$("startServe").onclick=()=>start(true);
 function undoLast(){
  if(view!=="live"||!st.started)return toast("Undo nur in LIVE");
+ const lastEvent=st.events[st.events.length-1];
+ if(!draft.step&&!pendingMark&&undoOpponentEvent(lastEvent)){
+  st.events.pop();
+  render();toast("Letzten Gegnereintrag zurückgesetzt");
+  return;
+ }
  const entry=st.rallyUndo[st.rallyUndo.length-1];
  if(!entry)return toast("Keine Rally oder Punktkorrektur zum Undo");
- const correction=entry.kind==="scoreCorrection",lastEvent=st.events[st.events.length-1],lastRally=st.rallies[st.rallies.length-1];
+ const correction=entry.kind==="scoreCorrection",lastRally=st.rallies[st.rallies.length-1];
  if(st.events.length!==entry.eventCount+(correction?1:0))return toast("Nach einem späteren Spielereignis bitte Punktkorrektur verwenden");
  const last=correction?lastEvent:lastRally;
  if(last?.after!==`${st.e}:${st.o}`)return toast("Der Spielstand wurde bereits geändert. Bitte Punktkorrektur verwenden");
  st.rallyUndo.pop();restoreScore(entry);draft={};clearDraftHistory();pendingMark=null;
  render();toast(correction?"Punktkorrektur zurückgesetzt":"Letzte Rally vollständig zurückgesetzt");
 }
+function undoOpponentEvent(event){
+ const team=st.opponentTeam;
+ if(!team||event?.team!=="Gegner"||event.set!==st.set||event.rot!==st.oppRot||event.rally!==st.rallies.length)return false;
+ if(event.type==="sub"){
+  const {out,inn,basePos}=event;
+  if(!validRotation(basePos)||team.lineup[basePos-1]!==inn||!team.players[out]||team.subCount<1)return false;
+  if(event.return){
+   team.pairs[out]=inn;
+   team.used=team.used.filter(id=>id!==out&&id!==inn);
+  }else{
+   if(team.pairs[inn]!==out)return false;
+   delete team.pairs[inn];
+  }
+  team.lineup[basePos-1]=out;
+  team.subCount--;
+  return true;
+ }
+ if(event.type==="libero"&&typeof event.previousPending==="boolean"){
+  const previous=event.action==="switch"?event.previousLibero:event.action==="return"?event.libero:null;
+  if(previous&&(!team.liberos.includes(previous)||!team.lineup.includes(event.replaced)))return false;
+  team.replacement=previous?{libero:previous,replaced:event.replaced,pending:event.previousPending}:null;
+  return true;
+ }
+ return false;
+}
 $("undo").onclick=undoLast;$("newMatch").onclick=newMatch;
 $("exportData").onclick=exportData;$("importData").onclick=importData;$("printReport").onclick=printReport;$("scoreFix").onclick=scoreFix;$("substitute").onclick=substitute;$("timeout").onclick=()=>{
  if(!canRecordBetweenRallies())return toast("Auszeit nur zwischen Rallyes im laufenden Satz");
  modal(`<h2>Auszeit erfassen</h2><p class="small">${timeoutSummary()}</p><p class="small">Spielstand ${st.e}:${st.o} · S${st.set} · R${st.rot}</p><div class="grid2"><button id="toEVV" class="primary">EVV-Auszeit</button><button id="toOpp">${esc(opponent.name)}-Auszeit</button></div><button id="toCancel">Abbrechen</button>`);
- $("toEVV").onclick=()=>{if(timeoutCount("EVV")>=2)return toast("EVV: zwei Auszeiten verbraucht");st.events.push({type:"timeout",team:"EVV",set:st.set,score:`${st.e}:${st.o}`,rot:st.rot});closeModal();tab="coach";saveLocal();render();toast("EVV-Auszeit gespeichert")};
- $("toOpp").onclick=()=>{if(timeoutCount("Gegner")>=2)return toast("Gegner: zwei Auszeiten verbraucht");st.events.push({type:"timeout",team:"Gegner",set:st.set,score:`${st.e}:${st.o}`,rot:st.rot});closeModal();tab="coach";saveLocal();render();toast("Gegner-Auszeit gespeichert")};
+ const record=team=>{
+  if(!canRecordBetweenRallies())return;
+  if(timeoutCount(team)>=2)return toast(`${team}: zwei Auszeiten verbraucht`);
+  st.events.push({type:"timeout",team,set:st.set,score:`${st.e}:${st.o}`,rot:st.rot});
+  closeModal();tab="coach";render();showTimeoutCourt();toast(`${team}-Auszeit gespeichert`);
+ };
+ $("toEVV").onclick=()=>record("EVV");
+ $("toOpp").onclick=()=>record("Gegner");
  $("toCancel").onclick=closeModal;
 };$("nextSet").onclick=prepareNextSet;
 
@@ -996,10 +1511,38 @@ function executeVoice(c){
  if(c.type==="undo"){undoLast();return}
  if(!st.started||view!=="live"||st.setEnded||st.matchEnded)return toast("Sprachbefehl nur im laufenden Satz in LIVE");
  if(st.liberoPendingReturn)return liberoPlanner();
+ if(st.opponentTeam?.replacement?.pending)return editOpponentLibero();
  if(c.type==="quick"){commit(c.winner,{event:"VoiceQuick",voice:c.raw});return}
- if(c.type==="serve"){if(c.result==="ACE"){nineZonePicker("ACE",{w:"EVV",data:{event:"Serve",serve:"ACE",voice:c.raw}})}else commit("Gegner",{event:"Serve",serve:"ERROR",voice:c.raw});return}
- if(c.type==="reception"){if(!receivers().includes(c.player))return toast(`${nm(c.player)} ist nicht in der aktuellen Annahme`); if(c.q==="A0")commit("Gegner",{event:"Reception",receiver:c.player,reception:c.q,voice:c.raw,result:"DIRECT_ERROR",chain:[{side:"EVV",type:"Reception",player:c.player,quality:"A0"}]});else{draft={step:2,receiver:c.player,reception:c.q,voice:c.raw};tab="rally";render();toast("Annahme gespeichert · Angriff weiter per Tap/Sprache")};return}
- if(c.type==="kill"){if(!attackers().includes(c.player))return toast(`${nm(c.player)} ist aktuell kein Angreifer`);pendingMark={w:"EVV",data:{event:"Attack",attacker:c.player,zone:c.zone,result:"KILL",voice:c.raw}};courtPicker();return}
+ if(c.type==="serve"){
+  if(!st.serving||draft.step)return toast("Sprachaufschlag nur zu Beginn einer EVV-Aufschlagrallye");
+  const server=currentServerId();
+  const serve=c.result==="ACE"?"ACE":"ERROR";
+  const data={event:"Serve",serve,server,phase:"K2",voice:c.raw,chain:[{side:"EVV",type:"Serve",player:server,result:serve}]};
+  if(serve==="ACE")nineZonePicker("ACE",{w:"EVV",data});else commit("Gegner",data);
+  return;
+ }
+ if(c.type==="reception"){
+  if(st.serving||draft.step)return toast("Sprachannahme nur zu Beginn einer Annahmerallye");
+  if(!receivers().includes(c.player))return toast(`${nm(c.player)} ist nicht in der aktuellen Annahme`);
+  const reception={receiver:c.player,reception:c.q,phase:"K1",voice:c.raw,chain:[{side:"EVV",type:"Reception",player:c.player,quality:c.q}]};
+  if(c.q==="A0")return commit("Gegner",{...reception,event:"Reception",result:"DIRECT_ERROR"});
+  draft={...reception,step:"evvBall2"};tab="rally";render();return
+ }
+ if(c.type==="kill"){
+  const options=attackRoutesFor(c.player);
+  const zone=c.zone==="HF"?options.find(route=>route==="PIPE"||route==="I"):c.zone;
+  if(!attackers().includes(c.player)||!options.includes(zone))return toast("Sprachangriff in dieser Rotation nicht zulässig");
+  const chain=clone(draft.chain||[]);
+  const last=chain[chain.length-1];
+  if(last?.type==="Attack"&&!last.result){
+   if(last.player!==c.player||last.route!==zone)return toast("Sprachangriff passt nicht zur geöffneten Angriffsaktion");
+   last.result="KILL";
+  }else{
+   chain.push({side:"EVV",type:"Attack",player:c.player,route:zone,result:"KILL"});
+  }
+  pendingMark={w:"EVV",data:{...draft,chain,event:"Attack",attacker:c.player,zone,result:"KILL",voice:c.raw}};
+  courtPicker();return
+ }
  if(c.type==="block"){if(!front().includes(c.player))return toast(`${nm(c.player)} ist aktuell nicht Vorderreihe`);commit("EVV",{event:"Block",player:c.player,result:"BLOCK",voice:c.raw});return}
  if(c.type==="sub"){applySub(c.out,c.inn,c.raw);return}
  toast("Befehl nicht übernommen")

@@ -23,4 +23,4 @@ Ausgangsstand ist Git-Commit `f6b316b` mit QuickScout `7.19.0-k1-auto-mb`.
 
 - Die Zeitfolge späterer realer Ereignisse lässt sich aus einem nachträglich korrigierten Rally-Sieger nicht sicher ableiten. Deshalb bleibt eine ältere Rally nach einer späteren Auszeit, einem Wechsel oder einer Libero-Ersetzung gegen Undo gesperrt. Rücknahme und Neubewertung ganzer Ereignisfolgen brauchen einen eigenen Eingabefluss.
 - Ein älteres Backup ohne Gegnerrotation beginnt mit R1 als Referenz für die damals eingetragenen Positionen. Frühere gegnerische Startaufstellungen lassen sich aus diesen Daten nicht sicher rekonstruieren.
-- Die fachliche Validierung der Sprachbefehle übernimmt weiterhin nicht alle Prüfungen des Detailflusses. Insbesondere Aufschlagphase und erlaubter Angriffsweg müssen dort noch mit der regulären Erfassung abgeglichen werden.
+- In dev.2 werden Aufschlagphase, Annahmestart und Angriffsweg auch bei Sprachbefehlen geprüft. Die echte Mikrofonbedienung auf iPad Safari ist noch offen.

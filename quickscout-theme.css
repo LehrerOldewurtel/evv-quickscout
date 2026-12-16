@@ -1,0 +1,99 @@
+:root {
+  color-scheme: dark;
+  --page: #101722;
+  --text: #eef4fc;
+  --subtle: #bac8d9;
+  --muted: #bac8d9;
+  --panel: #182332;
+  --surface: #182332;
+  --glass: rgba(24, 35, 50, 0.94);
+  --control: #243347;
+  --edge: #4b617a;
+  --hairline: #40536a;
+  --line: #40536a;
+  --accent: #6bb6ff;
+}
+
+html, body { background: var(--page); color: var(--text); }
+body { background: radial-gradient(ellipse at 50% 0, #263a52 0, var(--page) 42rem); }
+.appHeader, .bottom { background: var(--glass); border-color: var(--hairline); }
+.card, .modalbox { background: var(--surface); border-color: var(--hairline); }
+.card { box-shadow: 0 12px 30px rgba(2, 8, 17, .24); }
+.modal { background: rgba(3, 10, 20, .64); }
+.brand, .brandRow, .small, .tiny, .eyebrow, label, .statsTable th, .sixHint, .sixBoardTitle span { color: var(--subtle); }
+.team.home { color: #a7d1ff; }
+.team.away { color: #ffafb2; }
+.center span, .statusline span, .lineup, .chip, .banner, .statCard, .eligibleNote,
+.trendTile, .timeoutSummary, .zoneInstruction, .build, .versionPill,
+.bottom button, button, select, input, textarea, .killZone, .zone9 button, .sixBoardCard {
+  color: var(--text);
+  background: var(--control);
+  border-color: var(--edge);
+}
+button:hover, .bottom button:hover { background: #33475f; }
+button.primary, .tabs button.active { background: #0c5dbe; color: white; border-color: #6eb6ff; }
+button.good { background: #194733; color: #b7f4ce; border-color: #548b6d; }
+button.bad, button.danger { background: #55262c; color: #ffd1d5; border-color: #9c515a; }
+button.blue { background: #173c60; color: #cae7ff; border-color: #5d8bb7; }
+button:disabled { opacity: .58; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible {
+  outline: 3px solid #9ed0ff;
+  outline-offset: 2px;
+}
+.toast { background: #f1f7ff; color: #122234; }
+.statsTable th, .statsTable td, .coachline { border-color: var(--edge); }
+.sixPlayer, .tacticPlayer { color: #14283e; background: #e6f1ff; }
+.tacticPlayer:hover { color: #14283e; background: #cee3ff; }
+.court { border-color: #7395b5; }
+.zone9 button span { color: var(--subtle); }
+.killZone.selected, .zone9 button:active, .zone9 button:active span { color: #102a45; }
+#liveCourtPanel[hidden], #livePacer[hidden] { display: none; }
+#liveCourtPanel summary { min-height: 44px; display: flex; align-items: center; gap: .5rem; cursor: pointer; }
+#liveCourtPanel summary::before { content: '▸'; }
+#liveCourtPanel[open] summary::before { content: '▾'; }
+#tacticsCourt, #lineupCourt, #liveCourt, #timeoutCourt { margin: .5rem auto; max-width: 39rem; }
+#timeoutCourt { max-width: 31rem; }
+#tacticsCourt svg, #lineupCourt svg, #liveCourt svg {
+  max-height: min(76dvh, max(320px, calc(100dvh - var(--action-dock-height, 108px) - var(--view-dock-height, 64px) - var(--game-header-height, 120px) - 30px)));
+}
+.tactics-options { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.tactics-options label { flex: 1 1 9rem; display: grid; text-align: left; gap: .35rem; }
+.tactics-overlap { font-size: .88rem; color: #b7f4ce; }
+.tactics-overlap.invalid { color: #ffd1d5; }
+.tactics-overlap:empty { display: none; }
+
+.tabs {
+  position: fixed;
+  z-index: 9;
+  left: 50%;
+  bottom: var(--action-dock-height, 108px);
+  transform: translateX(-50%);
+  width: min(100% - 12px, 42rem);
+  margin: 0;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  background: var(--glass);
+  backdrop-filter: blur(20px);
+}
+html {
+  scroll-padding-top: calc(var(--game-header-height, 120px) + 10px);
+  scroll-padding-bottom: calc(var(--action-dock-height, 108px) + var(--view-dock-height, 64px) + 10px);
+}
+body {
+  padding-bottom: calc(var(--action-dock-height, 108px) + var(--view-dock-height, 64px) + 10px);
+}
+.toast {
+  bottom: calc(var(--action-dock-height, 108px) + var(--view-dock-height, 64px) + 10px);
+}
+.tabs button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 48px; font-size: clamp(.67rem, 1.8vw, .85rem); }
+.tabs button svg { width: 18px; height: 18px; }
+.bottom button, .compactLineups { min-height: 44px; }
+@media (max-width: 400px) {
+  .tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .appHeader, .bottom, .tabs { background: var(--panel); }
+}
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
+  button:active { transform: none; }
+}

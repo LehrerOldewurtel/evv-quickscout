@@ -1,6 +1,6 @@
 # Multi-Agent-Steuerung
 
-Der Hauptagent prüft Repository, Versionsangabe und Basis-Commit, legt den Entwicklungszweig an und hält den freigegebenen [Masterprompt](master-playbook/MASTER_PLAYBOOK_CODEX_V8.md) als Anforderungsquelle fest.
+Der Hauptagent prüft Repository, Versionsangabe und Basis-Commit, legt den Entwicklungszweig an und hält den freigegebenen [Masterprompt](../MASTERPROMPT.md) als Anforderungsquelle fest.
 
 | Rolle | Zuständigkeit | Gegenprüfung |
 |---|---|---|

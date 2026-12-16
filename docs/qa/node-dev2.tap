@@ -1,0 +1,196 @@
+TAP version 13
+# Subtest: Feldzeichnung übernimmt Koordinaten, erlaubte Pfeiltypen und sichere Spieler-Keys
+ok 1 - Feldzeichnung übernimmt Koordinaten, erlaubte Pfeiltypen und sichere Spieler-Keys
+  ---
+  duration_ms: 2.584642
+  type: 'test'
+  ...
+# Subtest: Pfeilgrenze und Mindestlänge beim Einlesen
+ok 2 - Pfeilgrenze und Mindestlänge beim Einlesen
+  ---
+  duration_ms: 0.933611
+  type: 'test'
+  ...
+# Subtest: Seed: sechs Läufer entsprechen P1 bis P6 des Zuspielers
+ok 3 - Seed: sechs Läufer entsprechen P1 bis P6 des Zuspielers
+  ---
+  duration_ms: 1.244234
+  type: 'test'
+  ...
+# Subtest: Seed: konservative Vor-Aufschlag-Koordinaten erfüllen die Reihenfolge
+ok 4 - Seed: konservative Vor-Aufschlag-Koordinaten erfüllen die Reihenfolge
+  ---
+  duration_ms: 0.492812
+  type: 'test'
+  ...
+# Subtest: LAEUFER_I: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 5 - LAEUFER_I: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 3.279874
+  type: 'test'
+  ...
+# Subtest: LAEUFER_II: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 6 - LAEUFER_II: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.410539
+  type: 'test'
+  ...
+# Subtest: LAEUFER_III: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 7 - LAEUFER_III: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.412879
+  type: 'test'
+  ...
+# Subtest: LAEUFER_IV: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 8 - LAEUFER_IV: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.259341
+  type: 'test'
+  ...
+# Subtest: LAEUFER_V: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 9 - LAEUFER_V: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.24521
+  type: 'test'
+  ...
+# Subtest: LAEUFER_VI: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 10 - LAEUFER_VI: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.200984
+  type: 'test'
+  ...
+# Subtest: Overlap erkennt Vorder-/Hinter- und Links-/Rechtsfehler sowie ungültige Koordinaten
+ok 11 - Overlap erkennt Vorder-/Hinter- und Links-/Rechtsfehler sowie ungültige Koordinaten
+  ---
+  duration_ms: 0.316526
+  type: 'test'
+  ...
+# Subtest: Freie Satzrollen bleiben in legaler Ordnung und mit eigenständigen Zielpositionen
+ok 12 - Freie Satzrollen bleiben in legaler Ordnung und mit eigenständigen Zielpositionen
+  ---
+  duration_ms: 0.234292
+  type: 'test'
+  ...
+# Subtest: K2: vier Trainerstaffelungen mit Seed-Blockzuordnungen und unabhängigen Koordinaten
+ok 13 - K2: vier Trainerstaffelungen mit Seed-Blockzuordnungen und unabhängigen Koordinaten
+  ---
+  duration_ms: 1.328312
+  type: 'test'
+  ...
+# Subtest: Nur das annehmende Siegerteam rotiert, auch über R6/R1 und nach Undo
+ok 14 - Nur das annehmende Siegerteam rotiert, auch über R6/R1 und nach Undo
+  ---
+  duration_ms: 15.219328
+  type: 'test'
+  ...
+# Subtest: Rally und Zielmarkierung werden gemeinsam rückgängig gemacht
+ok 15 - Rally und Zielmarkierung werden gemeinsam rückgängig gemacht
+  ---
+  duration_ms: 2.732228
+  type: 'test'
+  ...
+# Subtest: Punktkorrektur erhält beide Rotationen, Aufschlag und Statistik
+ok 16 - Punktkorrektur erhält beide Rotationen, Aufschlag und Statistik
+  ---
+  duration_ms: 4.175965
+  type: 'test'
+  ...
+# Subtest: Rally-Undo überspringt keine später protokollierte Auszeit
+ok 17 - Rally-Undo überspringt keine später protokollierte Auszeit
+  ---
+  duration_ms: 3.439044
+  type: 'test'
+  ...
+# Subtest: Punktkorrektur kann einen Satzabschluss öffnen und wiederherstellen
+ok 18 - Punktkorrektur kann einen Satzabschluss öffnen und wiederherstellen
+  ---
+  duration_ms: 7.967003
+  type: 'test'
+  ...
+# Subtest: Reload migriert 7.19.0-Undo und hält Gegnernummern an der aktuellen Position
+ok 19 - Reload migriert 7.19.0-Undo und hält Gegnernummern an der aktuellen Position
+  ---
+  duration_ms: 6.84975
+  type: 'test'
+  ...
+# Subtest: Ungültiges Backup löscht weder laufenden Stand noch gespeicherte Daten
+ok 20 - Ungültiges Backup löscht weder laufenden Stand noch gespeicherte Daten
+  ---
+  duration_ms: 2.856981
+  type: 'test'
+  ...
+# Subtest: Nicht lesbarer lokaler Stand bleibt bis zum bestätigten Neustart erhalten
+ok 21 - Nicht lesbarer lokaler Stand bleibt bis zum bestätigten Neustart erhalten
+  ---
+  duration_ms: 3.261288
+  type: 'test'
+  ...
+# Subtest: Backup und Reload erhalten kompakte Undo-Einträge samt Punktkorrektur
+ok 22 - Backup und Reload erhalten kompakte Undo-Einträge samt Punktkorrektur
+  ---
+  duration_ms: 12.823239
+  type: 'test'
+  ...
+# Subtest: Punktestand-Pacer interpoliert, hält den letzten Stützpunkt und zeigt die Abweichung
+ok 23 - Punktestand-Pacer interpoliert, hält den letzten Stützpunkt und zeigt die Abweichung
+  ---
+  duration_ms: 1.682536
+  type: 'test'
+  ...
+# Subtest: Punktestand-Pacer passt den fünften Satz an und setzt den Vergleich in der Verlängerung aus
+ok 24 - Punktestand-Pacer passt den fünften Satz an und setzt den Vergleich in der Verlängerung aus
+  ---
+  duration_ms: 0.236105
+  type: 'test'
+  ...
+# Subtest: Zielkurve übernimmt gültige Eingaben und verwirft widersprüchliche Daten
+ok 25 - Zielkurve übernimmt gültige Eingaben und verwirft widersprüchliche Daten
+  ---
+  duration_ms: 0.605976
+  type: 'test'
+  ...
+# Subtest: Startphasen-Ziel verwendet den ersten beobachteten Zwischenstand und den archivierten ersten Satz
+ok 26 - Startphasen-Ziel verwendet den ersten beobachteten Zwischenstand und den archivierten ersten Satz
+  ---
+  duration_ms: 0.398034
+  type: 'test'
+  ...
+# Subtest: Mitte-Soll bezieht sich auf dokumentierte Chancen und bewertet kleine Stichproben neutral
+ok 27 - Mitte-Soll bezieht sich auf dokumentierte Chancen und bewertet kleine Stichproben neutral
+  ---
+  duration_ms: 0.697328
+  type: 'test'
+  ...
+# Subtest: Rotationsampel nimmt belegte Rallyes derselben Rotation und unterscheidet K1 und K2
+ok 28 - Rotationsampel nimmt belegte Rallyes derselben Rotation und unterscheidet K1 und K2
+  ---
+  duration_ms: 0.2256
+  type: 'test'
+  ...
+# Subtest: Nur das erste Zuspiel nach einer Annahme zählt zur Qualität der Annahme
+ok 29 - Nur das erste Zuspiel nach einer Annahme zählt zur Qualität der Annahme
+  ---
+  duration_ms: 2.38889
+  type: 'test'
+  ...
+# Subtest: Dankeball: organisierter Erstangriff, direkter Punkt und späterer Gewinn haben getrennte Zähler
+ok 30 - Dankeball: organisierter Erstangriff, direkter Punkt und späterer Gewinn haben getrennte Zähler
+  ---
+  duration_ms: 0.560027
+  type: 'test'
+  ...
+# Subtest: Altdaten und unvollständige Ketten erfinden weder Spieler noch Angriffsversuche
+ok 31 - Altdaten und unvollständige Ketten erfinden weder Spieler noch Angriffsversuche
+  ---
+  duration_ms: 0.52785
+  type: 'test'
+  ...
+1..31
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 516.32962

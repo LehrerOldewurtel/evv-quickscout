@@ -1,6 +1,8 @@
-# QuickScout 2.0 – Änderungen und Testnachweise
+# QuickScout 2.0 – Änderungen und Testnachweise für dev.1
 
-Der Zweig `dev/quickscout-2.0` beginnt bei `f6b316bfbbcf30d4758fc954ef006bff59a1fc9e` auf GitHub `main`. Dessen `version.js` meldet `7.19.0-k1-auto-mb`. App, Tests und Laufzeitcode wurden von diesem Commit weiterentwickelt. Der [Masterprompt](master-playbook/MASTER_PLAYBOOK_CODEX_V8.md), der [ergänzende Codex-Auftrag](master-playbook/CODEX_AUFTRAG.md) und der [unveränderte Formations-Seed](../data/formationen_5_1.seed.json) stammen als Auftrags- bzw. Referenzmaterial aus `f34d3c1a4e58ed82d8476e444dbfec2d3b1b685d` (`dev/v8-master-playbook`). Von dort wurde kein Anwendungs- oder Testcode übernommen.
+Der [Folgebericht zu dev.2](ENTWICKLUNGSFORTSCHRITT.md) ergänzt diesen Entwicklungsstand.
+
+Der Zweig `dev/quickscout-2.0` beginnt bei `f6b316bfbbcf30d4758fc954ef006bff59a1fc9e` auf GitHub `main`. Dessen `version.js` meldet `7.19.0-k1-auto-mb`. App, Tests und Laufzeitcode wurden von diesem Commit weiterentwickelt. Der [Masterprompt](../MASTERPROMPT.md), der [ergänzende Codex-Auftrag](master-playbook/CODEX_AUFTRAG.md) und der [unveränderte Formations-Seed](../data/formationen_5_1.seed.json) stammen als Auftrags- bzw. Referenzmaterial aus `f34d3c1a4e58ed82d8476e444dbfec2d3b1b685d` (`dev/v8-master-playbook`). Von dort wurde kein Anwendungs- oder Testcode übernommen.
 
 ## Befunde, Änderungen und Gegenprüfung
 

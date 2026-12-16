@@ -1,3 +1,4 @@
+Entwicklungsstände: 7.19.1-qs2-dev.1 und 7.19.1-qs2-dev.2
 Browser: Playwright 1.66.0 WebKit, Debian 13
 Status: NICHT GETESTET
 Befehl: playwright install webkit

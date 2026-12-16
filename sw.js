@@ -3,7 +3,10 @@ importScripts('./version.js');
 const SCOPE=new URL(self.registration.scope);
 const CACHE_PREFIX='evv-quickscout:'+SCOPE.pathname+':v';
 const CACHE=CACHE_PREFIX+String(globalThis.EVV_VERSION).replaceAll('.','-');
-const ASSETS=new Set(['index.html','styles.css','version.js','app.js','compact.js','manifest.webmanifest']);
+const ASSETS=new Set([
+ 'index.html','styles.css','quickscout-theme.css','version.js','app.js','compact.js','manifest.webmanifest',
+ 'formationen.js','court-board.js','court-board.css','scouting-analysis.js','matchplan.js','matchplan.css',
+]);
 const INDEX=new URL('index.html',SCOPE).href;
 
 self.addEventListener('install',event=>{
