@@ -348,9 +348,12 @@ test('Hallenlauf: Live-Touch quer/hoch, Abwehrschema, Einzel-Drag und IV-Variant
   await page.locator('#tacticsPhase').selectOption('defense');
   for (const viewport of [{ width: 1280, height: 740 }, { width: 768, height: 1024 }]) {
     await page.setViewportSize(viewport);
+    await page.evaluate(() => window.scrollTo(0, 0));
     assert.equal(await page.locator('#tacticsCourt.defenseCourt .evv-court-tools').count(), 0);
     assert.equal(await page.locator('#tacticsCourt svg [data-player]').count(), 12);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewport.width);
+    const field = await page.locator('#tacticsCourt svg').boundingBox();
+    assert.ok(field && field.y >= 0 && field.y + field.height <= viewport.height, JSON.stringify({ viewport, field }));
     for (const selector of ['#tacticsDefenseSwap', '#tacticsSaveDefault', '#tacticsDefenseOptions > summary']) {
       const area = await page.locator(selector).boundingBox();
       assert.ok(area && area.width >= 44 && area.height >= 44, selector + ' at ' + viewport.width);

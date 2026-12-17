@@ -226,6 +226,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 }
 .defenseOptionControls .defenseScope { min-height: 44px; }
 .defenseActions:has(#tacticsDefenseResume) .defenseOptionControls { right: 0; left: auto; }
+.defenseInfo { display: flex; align-items: baseline; gap: .35rem .75rem; flex-wrap: wrap; margin-top: .35rem; text-align: left; }
+.defenseInfo > p { margin: 0; }
+.defenseInfo #tacticsOverlap { font-size: .79rem; }
 #tacticsCourt.defenseCourt .evv-court-instructions { margin: .35rem 0 0; font-size: .8rem; color: var(--subtle); }
 #tacticsCourt :is(.evv-player-name, .evv-court-orientation) { pointer-events: none; }
 #tacticsCourt :is(.evv-player-name, .evv-court-orientation) text {
@@ -335,10 +338,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
     #flow:has(.defenseCourt) > * { grid-column: 1 / -1; }
     #flow:has(.defenseCourt) > h2 { grid-column: 1; margin: 0; align-self: end; padding-bottom: .65rem; }
     #flow:has(.defenseCourt) > .tactics-options { grid-column: 2; }
-    #flow:has(.defenseCourt) > :is(#tacticsInfo, #tacticsOverlap) { margin: .3rem 0 0; text-align: left; }
+    .defenseInfo { flex-wrap: nowrap; }
+    .defenseInfo > p { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .defenseInfo #tacticsOverlap { flex: 1 1 auto; }
     #flow:has(.defenseCourt) > .defenseActions { margin: .4rem 0; }
     #tacticsCourt.defenseCourt {
-      max-width: min(100%, calc(200dvh - 2 * var(--game-header-height, 76px) - 356px));
+      max-width: min(100%, calc(200dvh - 2 * var(--game-header-height, 76px) - 368px));
     }
     #tacticsCourt.defenseCourt .evv-court-board { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
     #tacticsCourt.defenseCourt svg { --tactics-field-width: 100cqw; }

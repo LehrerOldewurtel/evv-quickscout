@@ -1194,8 +1194,10 @@ function defenseTacticsView(){
   <label>Modus<select id="tacticsPhase">${options(tacticsPhases,"defense")}</select></label>
   <label>Verteidigung<select id="tacticsDefenseTeam"><option value="EVV" ${team==="EVV"?"selected":""}>EVV</option><option value="Gegner" ${team==="Gegner"?"selected":""}>${esc(opponent.name)}</option></select></label>
   <label>Angriffsort<select id="tacticsDefenseLane">${options(defenseRoutes,route)}</select></label>
- </div><p class="small" id="tacticsInfo">${esc(info)}</p>
- <p id="tacticsOverlap" class="tactics-overlap" role="status">Abwehrstellung · taktische Vorschau</p><div class="tacticActions defenseActions">
+ </div><div class="defenseInfo">
+  <p class="small" id="tacticsInfo">${esc(info)}</p>
+  <p id="tacticsOverlap" class="tactics-overlap" role="status"></p>
+ </div><div class="tacticActions defenseActions">
   <button id="tacticsDefenseSwap" ${wing&&libero?"":"disabled"}>AA ↔ L</button>
   <button id="tacticsSaveDefault">Variante speichern</button>
   ${fromScouting?`<button id="tacticsDefenseObserve" ${observationAllowed?"":"disabled"}>Als beobachtet vormerken</button><button id="tacticsDefenseResume">Zur Erfassung</button>`:""}
@@ -1529,7 +1531,7 @@ function receptionContact(side,playerId,quality,player=playerId){
  const role=own&&playerId?roleOf(playerId):opponentPosition?opponentAt(opponentPosition).role:null;
  const observation=draft.receptionObservation;
  const observed=observation?.side===side&&observation.player===(player||"")?observation:null;
- return {side,type:"Reception",player:player||null,playerId:playerId||null,quality,
+ return {side,type:"Reception",player:player||"",playerId:playerId||null,quality,
   position:position||null,rotation:own?st.rot:st.oppRot,role:role&&role!=="?"?role:null,
   ...(observed?observed.data:{})};
 }
@@ -3344,7 +3346,7 @@ function executeVoice(c){
  if(c.type==="reception"){
   if(st.serving||draft.step)return toast("Sprachannahme nur zu Beginn einer Annahmerallye");
   if(!receivers().includes(c.player))return toast(`${nm(c.player)} ist nicht in der aktuellen Annahme`);
-  const reception={receiver:c.player,reception:c.q,phase:"K1",voice:c.raw,chain:[{side:"EVV",type:"Reception",player:c.player,quality:c.q}]};
+  const reception={receiver:c.player,reception:c.q,phase:"K1",voice:c.raw,chain:[receptionContact("EVV",c.player,c.q)]};
   if(c.q==="A0")return commit("Gegner",{...reception,event:"Reception",result:"DIRECT_ERROR"});
   draft={...reception,step:"evvBall2"};tab="rally";render();return
  }
