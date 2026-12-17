@@ -27,6 +27,9 @@ test('App and service worker share the version file',()=>{
   const version=vm.runInNewContext(fs.readFileSync(__dirname+'/version.js','utf8'));
   assert.match(version,/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
   assert.match(code,/const APP_VERSION=globalThis\.EVV_VERSION/);
-  assert.match(fs.readFileSync(__dirname+'/sw.js','utf8'),/importScripts\('\.\/version\.js'\)/);
+  const index=fs.readFileSync(__dirname+'/index.html','utf8');
+  const versionAsset=index.match(/src="(version\.js\?v=[^"]+)"/)?.[1];
+  assert.ok(versionAsset);
+  assert.ok(fs.readFileSync(__dirname+'/sw.js','utf8').includes(`importScripts('./${versionAsset}')`));
 });
 console.log(`RESULT ${results.filter(Boolean).length}/${results.length}`);process.exit(results.every(Boolean)?0:1);

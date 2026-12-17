@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101722">
+<title>QuickScout · Spiel öffnen</title>
+<style>
+html { color-scheme: dark; font: 1rem system-ui, sans-serif; background: #101722; color: #f0f5ff; }
+main { max-width: 32rem; margin: 15vh auto; padding: 1.25rem; }
+a { color: #b7d2ff; }
+</style>
+</head>
+<body>
+<main>
+<h1>Spiel öffnen</h1>
+<p id="status" role="status">QuickScout wird geöffnet.</p>
+<p><a id="open" href="./" hidden>Zur Spielvorbereitung</a></p>
+</main>
+<script>
+const destination = new URL("./", location.href);
+destination.search = location.search;
+destination.hash = location.hash;
+const openLink = document.getElementById("open");
+openLink.href = destination.href;
+const go = () => location.replace(destination.href);
+const workers = navigator.serviceWorker;
+if (!workers?.controller) {
+ go();
+} else {
+ const script = new URL("./sw.js?v=qs2-dev91", location.href).href;
+ const forward = () => { if (workers.controller?.scriptURL === script) go(); };
+ const showLink = () => {
+  document.getElementById("status").textContent = "Tippe erneut, wenn die Aktualisierung abgeschlossen ist.";
+  openLink.hidden = false;
+ };
+ workers.addEventListener("controllerchange", forward);
+ workers.register(script, { updateViaCache: "none" }).then(forward, showLink);
+ forward();
+ setTimeout(showLink, 10000);
+}
+</script>
+</body>
+</html>
