@@ -32,6 +32,44 @@
   stroke: var(--evv-court-net);
   stroke-width: 7;
 }
+.evv-landing-zone {
+  fill: #f7d66c24;
+  stroke: #ffe091;
+  stroke-width: 3;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+.evv-attack-origin {
+  fill: #b7e0ff;
+  stroke: #1a2e47;
+  stroke-width: 3;
+  pointer-events: none;
+}
+.defenseScope {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 44px;
+  text-align: left;
+}
+.defenseScope input {
+  width: 1.15rem;
+  min-height: 1.15rem;
+  flex: none;
+}
+body:has(.defenseActions) #toast { pointer-events: none; }
+#flow:has(.defenseActions) > :is(#tacticsInfo, #tacticsOverlap) {
+  display: inline-block;
+  margin: .25rem .25rem;
+}
+#flow:has(.defenseActions) > .defenseActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .3rem;
+  margin: .2rem 0;
+}
 .evv-player-hit { fill: transparent; }
 .evv-player-disc {
   stroke: #ffffff;
@@ -98,3 +136,33 @@
 @media (prefers-color-scheme: dark) {
   .evv-court-board { --evv-court-fill: #7d452d; }
 }
+
+.set-lineup-court {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block: .5rem;
+  border: 2px solid #e8cdb9;
+  background: #422b24;
+}
+.set-lineup-court section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .3rem;
+  padding: .3rem;
+}
+.set-lineup-court section + section { border-inline-start: 2px solid #e8cdb9; }
+.set-lineup-marker {
+  display: grid;
+  place-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: .2rem;
+  color: #fff;
+  background: #234a76;
+  border: 1px solid #b1c7e0;
+  text-wrap: balance;
+}
+.set-lineup-court section + section .set-lineup-marker { background: #74354a; }
+.set-lineup-marker small { font-size: .68rem; }
+.set-lineup-marker strong { font-size: .8rem; }
+.set-lineup-marker:hover { filter: brightness(1.2); background: #234a76; }

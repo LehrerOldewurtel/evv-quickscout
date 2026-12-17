@@ -1,0 +1,24 @@
+# EVV QuickScout dev.9 für die Halle
+
+## Am iPad über den Raspberry Pi öffnen
+
+1. Entpacke das dev.9-ZIP auf dem Pi in einen eigenen Ordner. Öffne dort ein Terminal. `index.html` muss in diesem Ordner liegen.
+2. Starte `python3 -m http.server 8789 --bind 0.0.0.0`. Mit `hostname -I` siehst du die lokale IP des Pi.
+3. Öffne am iPad im selben WLAN `http://<IP-des-Pi>:8789/`. Im Spielkopf steht **V7.19.1-qs2-dev.9**. Lass den Pi während der Erfassung laufen. Eine HTTPS-Adresse ermöglicht den Offline-Start per Service Worker.
+
+## Satz 2 gegen Schmidt eingeben
+
+1. Wenn du Satz 1 bereits erfasst hast, exportiere den Spielstand vom bisherigen iPad-Browser über **Mehr → Export**. Öffne diese JSON-Datei in dev.9 über **Mehr → Import**.
+2. Tippe am Satzende auf **Nächsten Satz vorbereiten**. Die Startsechs aus Satz 1 ist der Vorschlag. Stelle Spieler und Rotation ein und wähle den ersten Aufschlag. Bei R2 zeigen die Plätze am Feld direkt die gewählte Rotation. In der Vorschau stehen Aufschläger und P1 der eröffnenden Mannschaft sowie P2 der annehmenden Mannschaft.
+3. Tippe **Satz starten**. Reguläre Wechsel und Auszeiten bleiben direkt erreichbar. Die Libero-Automatik erfasst bei eindeutiger Aufstellung den Ein- und Austritt zusammen mit dem Ballwechsel. **Undo** nimmt diese Buchung gemeinsam zurück.
+4. Bei einer falschen Aufstellung hilft **Mehr → Satzaufstellung korrigieren**. Für eine aus der Spielhistorie eindeutig ableitbare Aufschlagfolge steht dort eine Vorschau zur rückwirkenden Korrektur bereit.
+5. Über **Mehr → Export** sicherst du das Spiel in „Dateien“.
+
+## Scouting und Training
+
+- **Annahme.** Der gewählte Spieler bringt seine offizielle Regelposition, Rotation und Rolle zum Zeitpunkt des Ballwechsels mit. Die tatsächliche Kontaktzone und eine beobachtete Naht kannst du bei Bedarf am Feld markieren. A0–A3 lassen sich direkt erfassen.
+- **Aufschlag und Eigenfehler.** Aus und Netz sind für beide Teams direkt erfassbar. Ein bewusst erfasster Eigenfehler am Angriff oder über **Mehr → Eigenfehler** erscheint für das betroffene Team im Bericht. Quick-Punkte und A0 ohne weitere Einordnung zählen als Fälle mit fehlender Ursache.
+- **Abwehr.** Unter **Taktik → Abwehrschema** wird die Sechs für den gewählten Angriffsort aufgestellt. Spieler lassen sich ziehen. **AA ↔ L** tauscht ihre Abwehrpositionen. Speichere eine brauchbare Variante für denselben Angriffsort. Aus dem laufenden Scouting kannst du eine beobachtete Formation vormerken und zur Erfassung zurückkehren.
+- **Analyse.** Wähle **Satz 2**. In der Annahme findest du A0–A3, dokumentierte Sideouts und Beobachtungen zu Kontaktzone und Naht. Die Auszeit ordnet Aufschlag, verlorene Punkte und Abwehr nach der gerade erfassten Spielsituation. **Block** öffnet die Statistik des ausgewählten Spiels und Satzes. **Mehr → Bericht** verwendet denselben Auswertungsbereich.
+
+Ein Satzresultat allein liefert den Punktestand. Für Trainingsentscheidungen brauchst du auch die beobachteten Ballwechsel. Vergleiche die belegten Fälle pro Spieler, Rotation und Aufschläger. Kleinen Stichproben gibt die App ihren tatsächlichen Umfang.

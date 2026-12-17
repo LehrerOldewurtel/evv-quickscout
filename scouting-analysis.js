@@ -3,6 +3,7 @@
 
   const targets = ['IV', 'III', 'II', 'Hinterfeld'];
   const qualities = { A3: 'A+', A2: 'A~', A1: 'A−' };
+  const receptionQualities = ['A0', ...Object.keys(qualities)];
   const pointResults = new Set(['KILL', 'BLOCK_OUT']);
   const errorResults = new Set(['ERROR', 'BLOCKED']);
   const attackResults = new Set([...pointResults, ...errorResults, 'CONTINUE', 'BLOCK_TOUCH']);
@@ -140,19 +141,83 @@
       if (!attempts.length) {
         attempts.push(...opponent.filter(contact => contact.type === 'AttackResult' && contact.result === 'DEFENDED'));
         if (rally.event === 'OpponentAttack' && recorded(rally.result)) {
-          attempts.push({ result: rally.result, route: opponent.findLast(contact => contact.type === 'Set')?.target });
+          attempts.push({ result: rally.result, setTarget: opponent.findLast(contact => contact.type === 'Set')?.target, targetZone: rally.targetZone });
         }
       }
       return attempts.map(contact => ({
         playerId: contact.playerId || null,
         player: contact.player || contact.attacker || null,
-        route: ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'Unbekannt',
+        route: Object.hasOwn(contact, 'setTarget') && ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'Unbekannt',
+        setTarget: contact.setTarget || (!Object.hasOwn(contact, 'setTarget') && contact.route) || null,
+        targetZone: contact.targetZone || null,
+        position: contact.position || null,
+        defenseObservation: contact.defenseObservation || null,
         set: rally.set,
         rotation: contact.rotation ?? rally.opponentRotation,
         point: pointResults.has(contact.result),
         error: contact.result === 'ERROR',
         blocked: ['BLOCK', 'BLOCKED'].includes(contact.result),
       }));
+    });
+  }
+
+  function serveAttempts(rallies) {
+    return rallies.flatMap(rally => {
+      const chain = rally.chain || [];
+      const phase = rallyPhase(rally);
+      const expectedSide = phase === 'K2' ? 'EVV' : phase === 'K1' ? 'Gegner' : null;
+      const serveIndex = chain.findIndex(contact => contact.type === 'Serve' &&
+        ['EVV', 'Gegner'].includes(contact.side) && (!expectedSide || contact.side === expectedSide));
+      const serve = serveIndex >= 0 ? chain[serveIndex] : rally.event === 'Serve' && rally.server && expectedSide !== 'Gegner'
+        ? { side: 'EVV', player: rally.server, result: rally.serve } : null;
+      if (!serve) return [];
+      const receiveSide = serve.side === 'EVV' ? 'Gegner' : 'EVV';
+      const reception = serve.result === 'ERROR' ? null : chain.slice(serveIndex + 1)
+        .find(contact => contact.type === 'Reception' && contact.side === receiveSide);
+      const zone = serve.serveTargetZone ?? (serve.result === 'ACE' ? rally.targetZone : null);
+      return [{
+        side: serve.side, player: serve.player || null, playerId: serve.playerId || (serve.side === 'EVV' ? serve.player : null),
+        result: ['IN', 'ACE', 'ERROR'].includes(serve.result) ? serve.result : null,
+        serveError: serve.result === 'ERROR' && ['OUT', 'NET'].includes(serve.serveError) ? serve.serveError : null,
+        serveKind: serve.serveKind || null, serveTargetZone: Number.isInteger(zone) && zone >= 1 && zone <= 9 ? zone : null,
+        quality: receptionQualities.includes(reception?.quality) ? reception.quality : null,
+        receiverId: reception?.playerId || (receiveSide === 'EVV' ? reception?.player : null) || null,
+        receiver: reception?.player || null,
+        set: rally.set, rotation: serve.rotation ?? (serve.side === 'EVV' ? rally.rotation : rally.opponentRotation), rally,
+      }];
+    });
+  }
+
+  function receptionAttempts(rallies) {
+    const serves = new Map(serveAttempts(rallies).map(serve => [serve.rally, serve]));
+    return rallies.flatMap(rally => {
+      const phase = rallyPhase(rally);
+      const expectedSide = phase === 'K1' ? 'EVV' : phase === 'K2' ? 'Gegner' : null;
+      const chain = rally.chain || [];
+      const serve = serves.get(rally) || null;
+      if (serve?.result === 'ERROR') return [];
+      const legacySide = rally.event === 'Reception' ? 'EVV' : rally.event === 'OpponentReception' ? 'Gegner' : expectedSide;
+      const contact = chain.find(item => item.type === 'Reception' && ['EVV', 'Gegner'].includes(item.side) &&
+        (!expectedSide || item.side === expectedSide)) ||
+        (legacySide && (!expectedSide || legacySide === expectedSide) && receptionQualities.includes(rally.reception)
+          ? { side: legacySide, player: rally.receiver, quality: rally.reception } : null);
+      if (!contact || !receptionQualities.includes(contact.quality)) return [];
+      const { side, position, rotation, quality } = contact;
+      const inRange = (value, limit) => Number.isInteger(value) && value >= 1 && value <= limit;
+      const observedZone=contact.receptionZone??contact.contactZone;
+      const receptionZone=inRange(observedZone,9)?observedZone:null;
+      const seam=contact.seam===true;
+      return [{
+        side, quality, player: contact.player || null,
+        playerId: contact.playerId || (side === 'EVV' ? contact.player : null) || null,
+        position: inRange(position, 6) ? position : null, rotation: inRange(rotation, 6) ? rotation : null,
+        role: typeof contact.role === 'string' && contact.role && contact.role !== '?' ? contact.role : null,
+        receptionZone, contactZone: receptionZone, seam,
+        seamPartnerId: seam ? contact.seamPartnerId || null : null,
+        seamPartner: seam ? contact.seamPartner || null : null, set: rally.set,
+        sideout: expectedSide && ['EVV', 'Gegner'].includes(rally.winner) ? rally.winner === side : null,
+        serve: serve && serve.side !== side ? serve : null, rally,
+      }];
     });
   }
 
@@ -190,32 +255,47 @@
   }
 
   function blockStats(rallies) {
-    const own = new Map(), away = { points: 0, touches: 0, tooled: 0 };
+    const empty = () => ({ points: 0, touches: 0, tooled: 0, playable: 0 });
+    const own = new Map(), awayPlayers = new Map(), away = empty();
+    const count = (rows, block, next) => {
+      const field = { BLOCK: 'points', TOUCH: 'touches', TOOLED: 'tooled' }[block.result];
+      if (!field) return;
+      const key = block.playerId || block.player || '';
+      if (!rows.has(key)) rows.set(key, { player: block.player || '', playerId: key, ...empty() });
+      const row = rows.get(key);
+      row[field]++;
+      if (block.side === 'Gegner') away[field]++;
+      if (block.result === 'TOUCH' && next?.type === 'Defense' && next.side === block.side &&
+          ['D0', 'D1', 'D2', 'D3'].includes(next.quality) && next.result !== 'DIRECT_ERROR') {
+        row.playable++;
+        if (block.side === 'Gegner') away.playable++;
+      }
+    };
     for (const rally of rallies) {
       const chain = rally.chain || [];
-      const blocks = chain.filter(contact => contact.side === 'EVV' && contact.type === 'Block');
-      if (!blocks.length && rally.blocker && rally.result === 'BLOCK') blocks.push({ player: rally.blocker, result: 'BLOCK' });
-      for (const block of blocks) {
-        if (!['BLOCK', 'TOUCH', 'TOOLED'].includes(block.result)) continue;
-        const key = block.player || '';
-        if (!own.has(key)) own.set(key, { player: key, points: 0, touches: 0, tooled: 0 });
-        const row = own.get(key);
-        if (block.result === 'BLOCK') row.points++;
-        if (block.result === 'TOUCH') row.touches++;
-        if (block.result === 'TOOLED') row.tooled++;
+      let explicitOwnPoint = false, explicitEvvAttack = false;
+      for (let i = 0; i < chain.length; i++) {
+        const contact = chain[i], next = chain[i + 1];
+        if (contact.type === 'Block' && contact.side === 'EVV') {
+          count(own, contact, next);
+          explicitOwnPoint ||= contact.result === 'BLOCK';
+        } else if (contact.type === 'Block' && contact.side === 'Gegner') {
+          count(awayPlayers, contact, next);
+        } else if (contact.type === 'Attack' && contact.side === 'EVV') {
+          explicitEvvAttack = true;
+          const legacy = { BLOCKED: 'BLOCK', BLOCK_TOUCH: 'TOUCH', BLOCK_OUT: 'TOOLED' }[contact.result];
+          if (legacy && !(next?.type === 'Block' && next.side === 'Gegner')) {
+            count(awayPlayers, { side: 'Gegner', result: legacy }, next?.type === 'BlockTouch' ? chain[i + 2] : next);
+          }
+        }
       }
-      const attacks = chain.filter(contact => contact.side === 'EVV' && contact.type === 'Attack');
-      if (!attacks.length && rally.event === 'Attack') attacks.push({ result: rally.result });
-      for (const attack of attacks) {
-        if (attack.result === 'BLOCKED') away.points++;
-        if (attack.result === 'BLOCK_TOUCH') away.touches++;
-        if (attack.result === 'BLOCK_OUT') away.tooled++;
-      }
+      if (!explicitOwnPoint && rally.blocker && rally.result === 'BLOCK') count(own, { side: 'EVV', player: rally.blocker, result: 'BLOCK' });
+      if (!explicitEvvAttack && rally.event === 'Attack') count(awayPlayers, { side: 'Gegner', result: { BLOCKED: 'BLOCK', BLOCK_TOUCH: 'TOUCH', BLOCK_OUT: 'TOOLED' }[rally.result] });
     }
-    return { own: [...own.values()], away };
+    return { own: [...own.values()], away, awayPlayers: [...awayPlayers.values()] };
   }
 
-  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, blockStats });
+  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

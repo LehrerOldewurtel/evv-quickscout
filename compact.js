@@ -19,6 +19,20 @@
     more.textContent = expanded ? "Weniger ×" : "Mehr ⋯";
   }
   more.addEventListener("click", () => showExtraActions(extraActions.hidden));
+  extraActions.addEventListener("click", event => {
+    if (event.target.closest("button:not(:disabled)")) showExtraActions(false);
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!extraActions.hidden && !extraActions.contains(event.target) && !more.contains(event.target)) {
+      showExtraActions(false);
+    }
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !extraActions.hidden) {
+      showExtraActions(false);
+      more.focus();
+    }
+  });
   views.addEventListener("click", event => {
     if (!event.target.closest("[data-tab]")) return;
     showExtraActions(false);

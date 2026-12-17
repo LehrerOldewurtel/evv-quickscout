@@ -47,8 +47,26 @@ async function open(t, touch = false) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base);
+  // These legacy paths explicitly exercise manual replacements. The hall suite
+  // exercises the new automatic setting using the same real setup.
+  await page.locator('#ssAutoLibero').uncheck();
   t.after(() => assert.deepEqual(errors, []));
-  return { context, page, press: selector => touch ? page.locator(selector).tap() : page.locator(selector).click() };
+  const activate = selector => touch ? page.locator(selector).tap() : page.locator(selector).click();
+  const menuActions = new Set(['#scoreFix','#nextSet','#newMatch','#voiceBtn','#exportData','#importData','#printReport']);
+  const liveOptions = new Set(['#rallyLibero','[data-act="liberoPlanner"]','[data-act="opponentLibero"]','[data-act="serveScout"]']);
+  async function press(selector) {
+    if (menuActions.has(selector) && !await page.locator('#extraActions').isVisible()) await activate('#moreActions');
+    const options = page.locator('#liveOptions summary');
+    if (liveOptions.has(selector) && await options.isVisible() && !await page.locator('#liveOptions[open]').count()) {
+      await activate('#liveOptions summary');
+    }
+    return activate(selector);
+  }
+  return { context, page, press };
+}
+async function confirmNextSet(page, press, firstServe) {
+  await page.locator('#nsServeChoice').selectOption(firstServe);
+  await press('#nsStart');
 }
 const state = page => page.evaluate(() => window.EVV_QS_TEST.state());
 const capture = async (page, name, selector) => {
@@ -88,6 +106,7 @@ test('EVV-Trikotnummern lassen sich vor und im Spiel tauschen und über Backup m
   await press('#startReceive');
   const receiver = page.locator('.receptionGrid .row').filter({ hasText: 'Michael' });
   assert.match(await receiver.innerText(), /Michael #6/);
+  await press('[data-act="pickReception|michael"]');
   await press('[data-act="rec|michael|A0"]');
   const rally = (await state(page)).rallies[0];
   assert.equal(rally.receiver, 'michael');
@@ -168,15 +187,16 @@ test('Gegnerangriff speichert ausgewählte Spieler-ID und Regelposition', async 
   await press('[data-act="serve|IN"]');
   await press('[data-act="or||A3"]');
   await press('[data-act="ob2|SET"]');
-  await press('[data-act="os|IV"]');
+  await press('[data-act="os|III"]');
   const attacker = page.locator('#oppAttackPlayer');
   assert.equal(await attacker.inputValue(), '');
   await attacker.selectOption({ label: 'P4 · #42 · AA' });
+  await page.locator('#oppAttackRoute').selectOption('IV');
   await press('[data-act="of|ERROR"]');
   await page.reload();
   const match = await state(page);
   assert.deepEqual(match.rallies.at(-1).chain.find(event => event.type === 'Attack'), {
-    side: 'Gegner', type: 'Attack', route: 'IV', result: 'ERROR',
+    side: 'Gegner', type: 'Attack', route: 'IV', setTarget: 'III', result: 'ERROR',
     playerId: match.opponentTeam.lineup[3], player: '#42', position: 4, rotation: 1,
   });
   await press('[data-tab="opponent"]');
@@ -263,7 +283,9 @@ test('Gegnerstatistik folgt der Spieler-ID über Nummernkorrektur, Reload und Un
   const [first, second] = (await state(page)).rallies;
   assert.equal(first.chain[1].player, '#42');
   assert.equal(first.chain[1].playerId, 'opp-2');
-  assert.deepEqual(first.chain.at(-1), { side: 'Gegner', type: 'Attack', route: 'IV', result: 'ERROR' });
+  assert.deepEqual(first.chain.at(-1), {
+    side: 'Gegner', type: 'Attack', route: null, setTarget: 'IV', result: 'ERROR', rotation: 1,
+  });
   assert.equal(second.chain[1].playerId, 'opp-2');
   await press('#undo');
   await press('[data-tab="stats"]');
@@ -327,12 +349,14 @@ test('Gegnerstatistik zählt Aufschlagfehler nach Strafpunkt und mehrere Angriff
   await press('#scoreFix');
   await press('[data-penalty="Gegner"]');
   assert.equal(await score(page), '0:1');
-  await press('[data-act="opponentServeError"]');
+  await press('[data-act="opponentServeError|OUT"]');
   assert.equal(await score(page), '1:1');
   const [serveError] = (await state(page)).rallies;
   assert.equal(serveError.phase, 'K1');
   assert.equal(serveError.chain[0].playerId, 'opp-2');
   assert.equal(serveError.chain[0].result, 'ERROR');
+  assert.equal(serveError.chain[0].serveError, 'OUT');
+  assert.equal(serveError.unforcedErrorSide, 'Gegner');
   await press('[data-act="serve|IN"]');
   await press('[data-act="or||A2"]');
   await press('[data-act="ob2|SET"]');
@@ -356,6 +380,33 @@ test('Gegnerstatistik zählt Aufschlagfehler nach Strafpunkt und mehrere Angriff
   const trend = page.locator('h3:has-text("Gegner · Verlauf") + div b');
   assert.deepEqual(await trend.allTextContents(), ['100%', '2', '1', '1/2']);
   await capture(page, 'gegnerstatistik-strafpunkt', 'h3:has-text("Gegner · Verlauf") + div');
+});
+
+test('Asse beider Teams speichern Aufschläger, Landepunkt und nur ausdrücklich beobachtete Annahme', async t => {
+  const { page, press } = await open(t);
+  await press('#startServe');
+  await press('[data-act="serve|ACE"]');
+  await page.locator('#aceReceiveId').selectOption('unknown');
+  await press('#aceReceptionZone');
+  await page.locator('#receptionSeam').check();
+  await press('[data-reception-zone="7"]');
+  await press('[data-zone="3"]');
+  await press('[data-act="serve|NET"]');
+  await press('[data-act="opponentServeAce"]');
+  await press('[data-zone="8"]');
+  assert.equal(await score(page), '1:2');
+  const match = await state(page);
+  const serves = await page.evaluate(() => window.EVV_SCOUTING.serveAttempts(window.EVV_QS_TEST.state().rallies));
+  const [reception] = await page.evaluate(() => window.EVV_SCOUTING.receptionAttempts(window.EVV_QS_TEST.state().rallies));
+  assert.deepEqual([reception.receptionZone,reception.seam,reception.seamPartnerId,reception.serve.serveTargetZone],[7,true,null,3]);
+  assert.deepEqual(serves.map(({side,result,serveError,quality,serveTargetZone})=>[side,result,serveError,quality,serveTargetZone]),[
+    ['EVV','ACE',null,'A0',3], ['EVV','ERROR','NET',null,null], ['Gegner','ACE',null,null,8],
+  ]);
+  assert.deepEqual(match.marks.map(({side,kind,playerId,zone})=>[side,kind,playerId,zone]),[
+    ['EVV','ACE',serves[0].playerId,3], ['Gegner','OPP_ACE',serves[2].playerId,8],
+  ]);
+  assert.notEqual(match.marks[0].playerId, null);
+  assert.notEqual(match.marks[1].playerId, null);
 });
 
 test('Tastaturfokus bleibt nach einem EVV-Wechsel bei der Aufstellung', async t => {
@@ -385,6 +436,7 @@ test('Tastaturfokus bleibt nach einem EVV-Wechsel bei der Aufstellung', async t 
 test('Tastaturfokus bleibt nach einer Libero-Ersetzung bei der Live-Aktion', async t => {
   const { page, press } = await open(t);
   await press('#startReceive');
+  await press('#liveOptions summary');
   await page.locator('#rallyLibero').focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
@@ -672,7 +724,7 @@ test('Neubenennung ausgewechselter Starter beider Teams über Reload und Satzwec
   for (let point = 0; point < 25; ++point) await press('[data-act="quick|EVV"]');
   await press('#nextSet');
   assert.equal(await page.locator('#nsP0 option[value="johann"], #nsOpp1 option[value="opp-2"]').count(), 0);
-  await press('#nsSrv');
+  await confirmNextSet(page, press, 'EVV');
   await page.reload();
   const second = await state(page);
   assert.equal(second.set, 2);
@@ -717,7 +769,7 @@ test('Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen', as
     assert.equal((await state(page)).setEnded, true);
     if (index < 4) {
       await press('#nextSet');
-      await press(index % 2 ? '#nsSrv' : '#nsRec');
+      await confirmNextSet(page, press, index % 2 ? 'EVV' : 'Gegner');
       assert.equal(await score(page), '0:0');
     }
   }
@@ -815,9 +867,8 @@ test('Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo',
   await press('[data-tab="rally"]');
   while (!(await state(page)).setEnded) await page.getByRole('button', { name: 'Quick EVV', exact: true }).click();
   await press('#nextSet');
-  await page.getByText('Gegner-Startsechs anpassen', { exact: true }).click();
   await page.locator('#nsOpp1').selectOption(replacementId);
-  await press('#nsRec');
+  await confirmNextSet(page, press, 'Gegner');
   const secondSet = await state(page);
   assert.equal(secondSet.set, 2);
   assert.equal(secondSet.opponentTeam.start[1], replacementId);
@@ -829,6 +880,7 @@ test('Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten', a
   const { page, press } = await open(t);
   await page.locator('#oppR1').fill('12');
   await press('#startReceive');
+  await press('[data-act="pickReception|michael"]');
   await press('[data-act="rec|michael|A3"]');
   await press('[data-act="b2|SET"]');
   assert.equal(await page.locator('#rallySetter').inputValue(), 'johann');
@@ -871,6 +923,7 @@ test('Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten', a
 test('Gegner-D0 zählt als direkter EVV-K3-Angriffspunkt und bleibt nach Reload erhalten', async t => {
   const { page, press } = await open(t);
   await press('#startReceive');
+  await press('[data-act="pickReception|michael"]');
   await press('[data-act="rec|michael|A3"]');
   await press('[data-act="b2|SET"]');
   await press('[data-act="es|III"]');
@@ -1012,7 +1065,8 @@ test('Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld
 test('App-Rotation und Zuspielerposition bleiben bei freiem Start getrennt', async t => {
   const { page, press } = await open(t);
   await page.locator('#startRotation').selectOption('R4');
-  await page.locator('#ssR0').selectOption('MB1');
+  const displacedRole = await page.locator('#ssR2').inputValue();
+  await page.locator('#ssR3').selectOption(displacedRole);
   await page.locator('#ssR2').selectOption('Z');
   await press('#startReceive');
   assert.equal(await page.locator('#rotationBadge').innerText(), 'EVV R4');
@@ -1073,11 +1127,14 @@ test('Navigation bleibt auf Telefon, iPad-Größe und Desktop erreichbar', async
   await press('#startServe');
   for (const width of [390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.waitForFunction(() => {
+    await page.waitForFunction(sideRails => {
       const actions = document.querySelector('.bottom').getBoundingClientRect();
       const views = document.querySelector('.tabs').getBoundingClientRect();
-      return Math.abs(actions.top - views.bottom) < 1;
-    });
+      const flow = document.querySelector('#flow').getBoundingClientRect();
+      return sideRails
+        ? views.right <= flow.left && actions.left >= flow.right
+        : Math.abs(actions.top - views.bottom) < 1;
+    }, width >= 950);
     const viewport = await page.evaluate(() => ({
       width: innerWidth,
       content: document.documentElement.scrollWidth,

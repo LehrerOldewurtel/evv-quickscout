@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { normalizeDrawing } = require("../court-board.js");
+const { defensePlayers, normalizeDrawing } = require("../court-board.js");
+const { k2 } = require("../formationen.js");
 
 test("Feldzeichnung übernimmt Koordinaten, erlaubte Pfeiltypen und sichere Spieler-Keys", () => {
   const valid = { id: "route", type: "attack", from: { x: 1.1, y: .8 }, to: { x: .2, y: .2 } };
@@ -26,4 +27,34 @@ test("Pfeilgrenze und Mindestlänge beim Einlesen", () => {
   const result = normalizeDrawing({ arrows: [invalid, ...arrows] });
   assert.equal(result.arrows.length, 80);
   assert.deepEqual(result.arrows[0], arrows[0]);
+});
+
+test("Abwehrschema bindet VI, V und I an Hinterfeldrollen statt Regelpositionen", () => {
+  const players = ["AA2", "D", "AA1", "MB1", "Z", "L"].map((role, index) => ({
+    playerId: "p" + (index + 1), position: index + 1, role, libero: role === "L",
+    ...(role === "L" ? { replacementRole: "MB2" } : {}),
+  }));
+  const iv = k2("IV").positions;
+  const actual = Object.fromEntries(defensePlayers(players, iv).map(player => [player.defenseSlot, player]));
+  assert.equal(actual.VI.playerId, "p1");
+  assert.equal(actual.V.playerId, "p6");
+  assert.equal(actual.I.playerId, "p5");
+  assert.equal(actual.IV.playerId, "p4");
+  assert.equal(actual.III.playerId, "p3");
+  assert.equal(actual.II.playerId, "p2");
+  assert.equal(actual.VI.x, iv[6].x);
+  assert.ok(actual.IV.y <= .26);
+  assert.equal(players[0].position, 1);
+  const returned = players.map(player => player.libero ? {...player,role:"MB2",libero:false,replacementRole:undefined,playerId:"mb"} : player);
+  const middle = defensePlayers(returned, iv).find(player => player.defenseSlot === "V");
+  assert.equal(middle.playerId, "mb");
+  assert.deepEqual([middle.x,middle.y],[actual.V.x,actual.V.y]);
+});
+
+test("Unbekannte Gegnerrollen werden weder ergänzt noch doppelt aufgestellt", () => {
+  const players = Array.from({length:6}, (_, index) => ({position:index+1,role:"?",playerId:"opp-"+(index+1)}));
+  const result = defensePlayers(players,k2("III").positions);
+  assert.equal(result.length,6);
+  assert.equal(new Set(result.map(player=>player.playerId)).size,6);
+  assert.ok(result.every(player=>player.role==="?"));
 });

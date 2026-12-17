@@ -38,23 +38,29 @@ assert.equal(get("substitute").disabled,true);
 
 app.setView(1);
 get("nextSet").onclick();
-assert.equal(get("nsRec").onclick,undefined,"historische Ansicht darf Satz nicht wechseln");
+assert.equal(get("nsStart").onclick,undefined,"historische Ansicht darf Satz nicht wechseln");
 app.setView("live");
 get("nextSet").onclick();
-assert.doesNotMatch(get("modalBox").innerHTML,/value="felix"/);
+const nextSetForm=get("modalBox").innerHTML;
+assert.doesNotMatch(nextSetForm,/value="felix"/);
+const fourthSlot=nextSetForm.match(/<select id="nsP3">(.*?)<\/select>/s)?.[1];
+assert.match(fourthSlot,/value="jens" selected/,"Satz 2 schlägt den bestätigten Starter aus Satz 1 statt des letzten Ersatzspielers vor");
 get("nsCancel").onclick();
 assert.equal(app.state().set,1);
 get("nextSet").onclick();
 get("nsRot").value="4";
+get("nsRot").onchange();
 nextLineup.forEach((id,i)=>{
  get("nsP"+i).value=id;
  get("nsR"+i).value=roleMap[id];
 });
 get("nsP0").value="felix";
-get("nsRec").onclick();
+get("nsServeChoice").value="Gegner";
+get("nsServeChoice").onchange();
+get("nsStart").onclick();
 assert.equal(app.state().set,1,"gemeldeter Libero darf nicht in die Startsechs");
 get("nsP0").value=nextLineup[0];
-get("nsRec").onclick();
+get("nsStart").onclick();
 const current=app.state();
 assert.equal(current.set,2);
 assert.equal(current.e,0);
@@ -75,7 +81,7 @@ assert.equal(current.sets[0].events.some(event=>event.type==="libero"),true);
 assert.equal(current.liberoActive,false);
 assert.deepEqual(Array.from(current.liberoIds),["amar","felix"]);
 assert.deepEqual(Array.from(current.sixBoards.EVV_IV.players[2]),[65,25],"taktische Position bleibt über den Satzwechsel erhalten");
-get("nsRec").onclick();
+get("nsStart").onclick();
 assert.equal(app.state().sets.length,1,"mehrfaches Bestätigen darf den Satz nicht erneut archivieren");
 
 for(const winner of ["Gegner","EVV","Gegner"]){
@@ -83,7 +89,9 @@ for(const winner of ["Gegner","EVV","Gegner"]){
  assert.equal(app.state().setEnded,true);
  assert.equal(app.state().matchEnded,false);
  get("nextSet").onclick();
- get("nsSrv").onclick();
+ get("nsServeChoice").value="EVV";
+ get("nsServeChoice").onchange();
+ get("nsStart").onclick();
 }
 assert.equal(app.state().set,5);
 assert.equal(app.state().sets.length,4);

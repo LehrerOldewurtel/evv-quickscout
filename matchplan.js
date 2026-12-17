@@ -38,7 +38,88 @@
       startAt: within(source.startAt, 3, 15, 8),
       startLead: within(source.startLead, 0, 15, 2),
       aimFirstSet: typeof source.aimFirstSet === 'boolean' ? source.aimFirstSet : true,
+      serveTargetNumber: jerseyNumber(source.serveTargetNumber),
     };
+  }
+
+  function jerseyNumber(value) {
+    const text = String(value ?? '').replace(/^#/, '').trim();
+    return /^\d{1,5}$/.test(text) && Number(text) > 0 ? String(Number(text)) : '';
+  }
+
+  function observedServePlan(serves, config, targetId) {
+    const number = normalize(config).serveTargetNumber;
+    if (!number) return null;
+    const sample = serves.filter(serve => serve.side === 'EVV');
+    const target = sample.filter(serve => {
+      if (targetId && serve.receiverId) return serve.receiverId === targetId;
+      return jerseyNumber(serve.receiver) === number;
+    });
+    const knownQuality = target.filter(serve => ['A0', 'A1', 'A2', 'A3'].includes(serve.quality));
+    return { number, count: target.length, total: sample.length,
+      unknown: sample.filter(serve => !serve.receiverId && !jerseyNumber(serve.receiver)).length,
+      weak: knownQuality.filter(serve => ['A0', 'A1'].includes(serve.quality)).length, rated: knownQuality.length };
+  }
+
+  function rallyStart(rally) {
+    return typeof rally.servingBefore === 'boolean' ? (rally.servingBefore ? 'K2' : 'K1') :
+      ['K1', 'K2'].includes(rally.phase) ? rally.phase : null;
+  }
+
+  function terminalLoss(rally) {
+    const contact = (rally.chain || []).at(-1);
+    if (rally.event === 'Quick' || rally.event === 'VoiceQuick') return 'Abschluss offen';
+    if (rally.event === 'UnforcedError' && rally.unforcedErrorSide === 'EVV') return 'EVV-Eigenfehler';
+    if (contact?.side === 'Gegner') {
+      if (contact.type === 'Serve' && contact.result === 'ACE') return 'Gegner-Ass';
+      if (contact.type === 'Attack' && ['KILL', 'BLOCK_OUT'].includes(contact.result)) return 'Gegner-Angriffspunkt';
+      if (contact.type === 'Block' && contact.result === 'BLOCK') return 'EVV-Angriff geblockt';
+    }
+    if (contact?.side === 'EVV') {
+      if (contact.type === 'Reception' && contact.quality === 'A0' && rally.result === 'DIRECT_ERROR') return 'EVV-Annahmefehler';
+      if (contact.type === 'Defense' && contact.result === 'DIRECT_ERROR') return 'EVV-Abwehrfehler';
+      if (contact.type === 'Attack' && contact.result === 'ERROR') return 'EVV-Angriffsfehler';
+      if (contact.type === 'Attack' && contact.result === 'BLOCKED') return 'EVV-Angriff geblockt';
+      if (contact.type === 'Block' && contact.result === 'TOOLED') return 'EVV-Block angeschlagen';
+      if (contact.type === 'Serve' && contact.result === 'ERROR') return 'EVV-Aufschlagfehler';
+    }
+    if (rally.event === 'Serve' && rally.serve === 'ERROR') return 'EVV-Aufschlagfehler';
+    if (rally.event === 'Reception' && rally.result === 'DIRECT_ERROR' && rally.reception === 'A0') return 'EVV-Annahmefehler';
+    if (rally.event === 'Defense' && rally.result === 'DIRECT_ERROR') return 'EVV-Abwehrfehler';
+    if (rally.event === 'Attack' && rally.result === 'ERROR') return 'EVV-Angriffsfehler';
+    if (rally.event === 'Attack' && rally.result === 'BLOCKED') return 'EVV-Angriff geblockt';
+    if (rally.event === 'OpponentAttack' && ['KILL', 'BLOCK_OUT'].includes(rally.result)) return 'Gegner-Angriffspunkt';
+    if (rally.event === 'OpponentServe' && rally.result === 'ACE') return 'Gegner-Ass';
+    if (rally.event === 'SecondBall' && rally.result === 'ERROR') return 'EVV-Fehler am zweiten Ball';
+    if (rally.event === 'OpponentSecondBall' && rally.result === 'KILL') return 'Gegner-Punkt am zweiten Ball';
+    return 'Abschluss offen';
+  }
+
+  function lossGroups(rallies) {
+    const groups = new Map();
+    for (const rally of rallies) {
+      if (!['EVV', 'Gegner'].includes(rally.winner)) continue;
+      const phase = rallyStart(rally);
+      const position = [1, 2, 3, 4, 5, 6].includes(rally.evvSetterPosition) ? rally.evvSetterPosition : null;
+      const rotation = position ? null : rally.rotation;
+      const key = `${rally.set ?? '?'}:${phase ?? '?'}:${position ?? '?'}:${rotation ?? '?'}`;
+      if (!groups.has(key)) groups.set(key, { set: rally.set, phase, position, rotation, total: 0, losses: [] });
+      const group = groups.get(key);
+      group.total++;
+      if (rally.winner === 'Gegner') group.losses.push({ label: terminalLoss(rally), rally });
+    }
+    return [...groups.values()].filter(group => group.losses.length).sort((a, b) => b.losses.length - a.losses.length);
+  }
+
+  function unforcedErrors(rallies) {
+    const counts = { EVV: { count: 0, total: 0 }, Gegner: { count: 0, total: 0 } };
+    for (const rally of rallies) {
+      const lost = rally.winner === 'EVV' ? 'Gegner' : rally.winner === 'Gegner' ? 'EVV' : null;
+      if (!lost) continue;
+      counts[lost].total++;
+      if (rally.unforcedErrorSide === lost) counts[lost].count++;
+    }
+    return counts;
   }
 
   function interpolate(curve, opponentPoints) {
@@ -95,7 +176,7 @@
     const metrics = { k1: { count: 0, total: 0 }, k2: { count: 0, total: 0 } };
     for (const rally of match.rallies || []) {
       if (rally.rotation !== match.rot || !['EVV', 'Gegner'].includes(rally.winner)) continue;
-      const phase = typeof rally.servingBefore === 'boolean' ? (rally.servingBefore ? 'K2' : 'K1') : rally.phase;
+      const phase = rallyStart(rally);
       if (!['K1', 'K2'].includes(phase)) continue;
       const rate = metrics[phase.toLowerCase()];
       rate.total += 1;
@@ -158,7 +239,8 @@
 
   function opponentLeaderText(leader, set) {
     const scope = leader.rotation ? `S${set} · Gegner-R${leader.rotation}` : 'Match';
-    const title = `#${leader.number} · ${leader.tied > 1 ? `gleichauf (${leader.tied})` : 'meiste Angriffspunkte'}`;
+    const position = leader.position ? ` · P${leader.position}` : '';
+    const title = `#${leader.number}${position} · ${leader.tied > 1 ? `gleichauf (${leader.tied})` : 'meiste Angriffspunkte'}`;
     const route = leader.route ? `${leader.route.name} ${leader.route.points}/${leader.route.attempts}` : 'Weg offen';
     return { title, value: `${scope} · ${leader.points}/${leader.attempts} Punkte · ${route}${leader.attempts < 3 ? ' · kleines n' : ''}` };
   }
@@ -173,7 +255,8 @@
     const expanded = root.querySelector('.matchplan-live-details')?.open;
     const hint = match.setEnded ? null : liveHint(match, config, liveRates);
     const k2 = liveRates.k2;
-    const k2Label = hint?.key === 'k2' ? hint.title : 'K2 · Aufschlag';
+    const earlyK2 = k2.total >= 2 && k2.status === 'neutral' && k2.percent < config.rates.k2;
+    const k2Label = k2.status === 'below' ? 'K2 · unter Soll' : earlyK2 ? 'K2 · frühe Beobachtung' : 'K2 · Aufschlag';
     const k2Sample = k2.total < config.minSample ? ` · n=${k2.total}/${config.minSample}` : '';
     const k2Text = `Satz ${match.set} · Ist ${rateText(k2)} · Soll ${config.rates.k2} %${k2Sample}`;
     const opponent = options.opponentLeader && opponentLeaderText(options.opponentLeader, match.set);
@@ -194,7 +277,7 @@
     root.innerHTML = `<div class="matchplan-live-status" aria-label="Matchplan live">
       ${button('score', `Matchplan · ${scoreLabel}`, scoreText, scoreStatus)}
       ${button('k2', k2Label, k2Text, k2.status, 'current')}
-      ${hint && hint.key !== 'k2' ? button(hint.key, hint.title, hint.value, hint.status, 'hint') : ''}
+      ${hint && hint.key !== 'k2' && !opponent ? button(hint.key, hint.title, hint.value, hint.status, 'hint') : ''}
       ${opponent ? button('opponent', opponent.title, opponent.value, 'neutral', 'opponent') : ''}
       <details class="matchplan-live-details"${expanded ? ' open' : ''}><summary>Quoten und Rotation</summary>
         <div class="matchplan-live">${entries.map(entry => button(...entry)).join('')}</div>
@@ -216,16 +299,35 @@
     return validCurve(points) ? points : null;
   }
 
-  function mount(root, options) {
-    const { config, pacer, displayedRates, liveRates, rk1, rk2, rotationStatus } = cards(options);
-    const opening = startPhase(options.match, config);
-    const opponent = options.opponentLeader && opponentLeaderText(options.opponentLeader, options.match.set);
+  function servePlanText(options, config) {
+    const targetId = options.resolveServeTarget?.(config.serveTargetNumber);
+    const plan = observedServePlan(options.serves || [], config, targetId);
+    if (!plan) return '';
+    return `<p>${options.scopeLabel || `Satz ${options.match.set}`} · Ziel #${plan.number} anspielen · ${plan.count}/${plan.total} dokumentierte EVV-Aufschläge · ${plan.unknown} ohne Annahmespieler. A0/A1 beim Zielspieler: ${plan.weak}/${plan.rated} bewertete Annahmen.</p>`;
+  }
+
+  function metricTable(options, { config, displayedRates, liveRates }) {
     const metricRows = Object.entries(displayedRates).map(([key, rate]) => {
       const detail = key === 'middlePlus' ? ` · Soll ${number.format(rate.expected)} Zuspiele` : '';
       const assessment = rate.status === 'neutral' ? `Kleine Stichprobe (unter ${config.minSample})` : statusLabel(rate.status);
       const currentSet = options.liveMetrics ? `<td>${rateText(liveRates[key])}</td>` : '';
       return `<tr data-matchplan-section="${key}" tabindex="-1"><th scope="row">${RATE_FIELDS[key][0]}</th>${currentSet}<td>${rateText(rate)}${detail}</td><td>${config.rates[key]} %</td><td class="matchplan-${rate.status}">${assessment}</td></tr>`;
     }).join('');
+    const scope = options.scopeLabel || 'Match';
+    return `<div class="tableScroll"><table class="statsTable"><thead><tr><th scope="col">Kennzahl</th>${options.liveMetrics ? `<th scope="col">Satz ${options.match.set}</th>` : ''}<th scope="col">${scope}</th><th scope="col">Soll</th><th scope="col">Status · ${scope}</th></tr></thead><tbody>${metricRows}</tbody></table></div>`;
+  }
+
+  function report(options) {
+    const values = cards(options);
+    const score = options.match.started ? `<p>Satz ${options.match.set} · Punktestand Ist/Soll: ${pacerText(values.pacer)}.</p>` : '';
+    return `<h2>Matchplan · Ist und Soll</h2>${score}${servePlanText(options, values.config)}${metricTable(options, values)}`;
+  }
+
+  function mount(root, options) {
+    const values = cards(options);
+    const { config, pacer, rk1, rk2, rotationStatus } = values;
+    const opening = startPhase(options.match, config);
+    const opponent = options.opponentLeader && opponentLeaderText(options.opponentLeader, options.match.set);
     const openingScore = opening.checkpoint ? opening.checkpoint.join(':') : 'Ausstehend in der Rallyehistorie';
     const firstResult = opening.firstSetWon == null ? 'ausstehend' : opening.firstSetWon ? 'erreicht' : 'verfehlt';
     const formRates = Object.entries(config.rates).map(([key, target]) => (
@@ -238,9 +340,10 @@
         <section data-matchplan-section="rotation" tabindex="-1"><h3>Rotation R${options.match.rot} · Satz ${options.match.set}</h3><p class="matchplan-${rotationStatus}">K1 ${rateText(rk1)} · K2 ${rateText(rk2)}</p><small>${rotationStatus === 'neutral' ? 'Kleine Stichprobe in mindestens einer Phase' : statusLabel(rotationStatus)}</small></section>
       </div>
       ${opponent ? `<section data-matchplan-section="opponent" tabindex="-1"><h3>Gegnerangriff · aktuelle Sechs</h3><p><strong>${opponent.title}</strong> · ${opponent.value}</p></section>` : ''}
-      <div class="tableScroll"><table class="statsTable"><thead><tr><th scope="col">Kennzahl</th>${options.liveMetrics ? `<th scope="col">Satz ${options.match.set}</th>` : ''}<th scope="col">Match</th><th scope="col">Soll</th><th scope="col">Status · Match</th></tr></thead><tbody>${metricRows}</tbody></table></div>
+      ${servePlanText(options, config)}${metricTable(options, values)}
       <form class="matchplan-form">
         <h3>Trainerziele bearbeiten</h3>
+        <label>EVV-Aufschlagziel · Gegner-Trikotnummer<input name="serveTargetNumber" type="text" inputmode="numeric" pattern="[0-9]{1,5}" value="${config.serveTargetNumber}"></label>
         <label>Zielkurve als Paare „Gegner:EVV“ (Normsatz)<input name="curve" value="${curveText(config.curve)}" aria-describedby="matchplan-curve-help" required></label>
         <p id="matchplan-curve-help">Start bei 0 Gegnerpunkten. Zwischen Punkten wird linear interpoliert, danach bleibt der letzte Zielwert. Der 15er-Satz skaliert beide Achsen. Ab 24 bzw. 14 Gegnerpunkten pausiert der Sollvergleich.</p>
         <div class="matchplan-fields">${formRates}
@@ -267,7 +370,7 @@
         curve,
         rates: Object.fromEntries(Object.keys(RATE_FIELDS).map(key => [key, Number(values.get(key))])),
         minSample: Number(values.get('minSample')), startAt: Number(values.get('startAt')),
-        startLead: Number(values.get('startLead')), aimFirstSet: values.has('aimFirstSet'),
+        startLead: Number(values.get('startLead')), aimFirstSet: values.has('aimFirstSet'), serveTargetNumber: values.get('serveTargetNumber'),
       });
       options.onChange?.(next);
       if (root.isConnected) {
@@ -280,7 +383,8 @@
     section?.focus();
   }
 
-  const api = { mount, mountLive, normalize, parseCurve, scorePacer, rateStatus, startPhase, rotationRates };
+  const api = { mount, mountLive, normalize, parseCurve, scorePacer, rateStatus, startPhase, rotationRates,
+    rallyStart, lossGroups, unforcedErrors, observedServePlan, report };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.EVV_MATCHPLAN = api;
 })();

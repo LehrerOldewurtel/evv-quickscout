@@ -128,7 +128,10 @@ test("Feldspieler sofort zurück, Ausfall bleibt für beide Teams über Satzwech
  click("nextSet");
  lineup("ns");
  field("nsRot").value = "1";
- click("nsSrv");
+ field("nsRot").onchange();
+ field("nsServeChoice").value="EVV";
+ field("nsServeChoice").onchange();
+ click("nsStart");
  const restored = reload();
  assert.equal(restored.api.state().set, 2);
  assert.equal(restored.api.state().sets[0].events.at(-1).unavailableLibero, "opp-7");
@@ -172,7 +175,10 @@ test("Hinausstellung: sofortiger Ersatz, Undo nach Reload und erneute Berechtigu
  firstReload.click("nextSet");
  firstReload.lineup("ns");
  firstReload.field("nsRot").value="1";
- firstReload.click("nsSrv");
+ firstReload.field("nsRot").onchange();
+ firstReload.field("nsServeChoice").value="EVV";
+ firstReload.field("nsServeChoice").onchange();
+ firstReload.click("nsStart");
  const next=firstReload.reload();
  assert.equal(next.api.state().set,2);
  assert.equal(next.api.state().sets[0].events.at(-1).expelledLibero,"opp-7");
