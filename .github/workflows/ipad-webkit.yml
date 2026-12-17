@@ -30,3 +30,18 @@ jobs:
         with:
           name: quickscout-webkit
           path: webkit.tap
+      - name: Attach WebKit results to the check
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          const tap = readFileSync('webkit.tap', 'utf8');
+          const workflow = value => value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+          const totals = (tap.match(/^# (?:tests|pass|fail|skipped) \d+/gm) || []).join(' · ');
+          if (totals) console.log('::notice title=Playwright WebKit::' + workflow(totals));
+          const failures = tap.match(/^not ok[^\n]*(?:\n(?!# Subtest:|ok |not ok|1\.\.).*)*/gm) || [];
+          for (const failure of failures) {
+            console.log('::error title=Playwright WebKit::' + workflow(failure.trim().slice(0, 2500)));
+          }
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Playwright WebKit\n\n' + totals + '\n');
+          JS
