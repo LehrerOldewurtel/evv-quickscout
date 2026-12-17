@@ -2,6 +2,51 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { boot, previousKey, storeKey } = require("./team-vm.cjs");
 
+function prepareSecondSetStart(app){
+ const { lineup, roles } = app.api.fresh();
+ for(const [index,id] of lineup.entries()){
+  app.field(`ssP${index}`).value=id;
+  app.field(`ssR${index}`).value=roles[id];
+ }
+ const inputs={ssFirstSet:"2",startRotation:"R2",oppName:"TUS Schmidt",evvLiberoOnCourt:"",evvLiberoReplaces:"",
+  oppSetter:"",oppLibero1:"",oppLibero2:"",oppR1:"",oppR2:"",oppR3:"",oppR4:""};
+ for(const [id,value] of Object.entries(inputs))app.field(id).value=value;
+}
+
+test("Direkter Einstieg in Satz 2 startet bei 0:0 ohne erfundene Historie", () => {
+ const app=boot();
+ prepareSecondSetStart(app);
+ app.api.start(false);
+ const started=app.api.state();
+ assert.deepEqual([started.started,started.set,started.recordedFromSet,started.e,started.o,started.rot,started.serving],
+  [true,2,2,0,0,2,false]);
+ assert.equal(started.priorSetResult,null);
+ assert.equal(started.sets.length,0);
+ assert.equal(started.rallies.length,0);
+ app.api.commit("EVV");
+ const resumed=boot(app.storage).api.state();
+ assert.equal(resumed.set,2);
+ assert.equal(resumed.sets.length,0);
+ assert.equal(resumed.rallies[0].set,2);
+});
+
+test("Früheres Endergebnis benötigt beide Punkte und bleibt getrennt vom Spielverlauf", () => {
+ const app=boot();
+ prepareSecondSetStart(app);
+ app.field("ssPriorEvv").value="25";
+ assert.equal(app.api.start(false),false);
+ assert.equal(app.api.state().started,false);
+ app.field("ssPriorOpp").value="24";
+ assert.equal(app.api.start(false),false);
+ app.field("ssPriorEvv").value="26";
+ app.api.start(false);
+ const resumed=boot(app.storage).api;
+ assert.deepEqual(Object.entries(resumed.state().priorSetResult),[["e",26],["o",24]]);
+ assert.equal(resumed.setWins("EVV"),1);
+ assert.equal(resumed.state().sets.length,0);
+ assert.equal(resumed.state().rallies.length,0);
+});
+
 // Reduced saves from f6b316b / 4aedd4e. Neither format depends on today's fresh() defaults.
 function legacySave(compact) {
  const starters = ["johann", "michael", "janik", "jens", "arthur", "dirk"];
