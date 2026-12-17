@@ -1,12 +1,44 @@
-# QuickScout 2.0 – Entwicklung von dev.1 zu dev.2
+# QuickScout 2.0 – Entwicklungsfortschritt
 
-## Version und Sicherung
+## Entwicklungsstand 7.19.1-qs2-dev.3
+
+Der unveränderte Vorgänger `ed3f10aef2cd0d99dfc55bb638b23682885a8b61` liegt auf GitHub unter `backup/quickscout-2.0-dev2`. Die Entwicklung läuft weiter in [Draft-PR #6](https://github.com/LehrerOldewurtel/evv-quickscout/pull/6). Die freigegebene App-Basis ist weiterhin `f6b316b`. Vor der Änderung bestanden 31 Node- und 13 Chromium-Tests auf dev.2.
+
+### Spielstand und Migration
+
+- Die Anwendung schreibt lokale Spielstände unter `evvQuickScoutV2`. Fehlt dieser Schlüssel, liest sie einmalig den Stand aus `evvQuickScoutV77` und speichert eine eigene Kopie. Der V77-Stand bleibt unverändert. Nach der Übernahme entwickeln sich die Speicherstände getrennt weiter. Bei beschädigtem V2-Stand ist ein automatisches Zurückfallen auf ein älteres Spiel gesperrt.
+- Der Export verwendet `EVV-QuickScout-2`. Der Import liest auch `EVV-QuickScout-1`. Für die bisherige App das alte Backup aufbewahren. Das V2-Format ist für QuickScout 2.0 bestimmt.
+- `teams.EVV` und `teams.Gegner` enthalten Spieler mit stabiler ID, Startsechs, aktuelle Besetzung, Startrotation, Rotation, Meldungen, Ersetzung, Ausfälle, Wechselpaare, verbrauchte Einsätze, Wechselzahl und taktische Positionen. Bei EVV sind Kaderrollen und aktuelle Satzrollen getrennt. Gegnerrollen können unbekannt bleiben. Beide Teams nutzen dieselbe Berechnung der Regelposition. Aufschlagrecht, Satz, Ergebnis, Ereignisreihenfolge und gemeinsame Zeichnungen sind einmal pro Spiel gespeichert. Die bisherigen Live-Bedienpfade bleiben über die Umwandlung in `packMatch` und `unpackMatch` erhalten.
+- Neu abgeschlossene Sätze enthalten den Teamstand bei Satzende. Ältere Archive behalten ihre ursprünglichen Felder. Bei widersprüchlicher historischer EVV-Libero-Meldung haben tatsächliche Feldspieler und verbrauchte reguläre Wechsel Vorrang. Undo prüft den dann gültigen Partner. Ein bereits in der Altversion erfolgter zweiter Wechsel eines Startspielers bleibt mit seiner verbrauchten Wechselzahl sichtbar.
+- Die Oberfläche sperrt einen erneuten regulären Wechsel nach abgeschlossenem Rückwechsel. Der Import prüft Wechselzahl und konkrete Startplätze beider Mannschaften. Ungültige Wechselpaare, widersprüchliche V2-Teamfelder und gesperrte aktive Liberos dürfen ein gültiges Spiel nicht ersetzen.
+
+### Fachfunktionen
+
+Die [Libero-Prüfung](LIBERO_ROTATION_PRUEFUNG.md) beschreibt die Bedienung bei Strafe und Spielunfähigkeit. Eine Punktkorrektur ändert weiterhin nur den Zahlenstand. Ein Strafpunkt kann Aufschlag, Rotation und Satzende ändern. Er wird als eigenes Ereignis geführt. Undo nimmt neue reguläre Wechsel, Rückwechsel und Ersetzungen beider Mannschaften auch nach Reload zurück. Bei älteren Ereignissen ohne eindeutige Rücknahmedaten bleibt der Schutz vor dem Überspringen späterer Ereignisse aktiv.
+
+Die [Gegneranalyse](SCOUTING_ANALYSE.md) unterscheidet Spieler-ID und Trikotnummer. Sie berücksichtigt Mehrfachangriffe und ausdrücklich erfasste Aufschlagfehler. Annahmequoten und kurze Verläufe verwenden die tatsächlich erfassten Nenner. [Beispiel mit Strafpunkt und zwei gespielten Rallyes](qa/screenshots/gegnerstatistik-strafpunkt.png)
+
+### Ergebnisse und Nachweise
+
+| Prüfung | Ergebnis | Beleg |
+|---|---|---|
+| Node.js 24.19.0 | 46 von 46 bestanden | [TAP](qa/node-dev3.tap) |
+| Chromium 154 mit Playwright 1.66.0 | 20 von 20 bestanden, einschließlich Touch, Backup, Fünfsatzspiel und Offline-Reload | [TAP](qa/chromium-dev3.tap) |
+| Skripte im Projektstamm | 5 von 5 bestanden | [Protokoll](qa/regressions-dev3.txt) |
+| Migration und Undo aus historischen Quellen | 192 Spielstände aus der Basis und je 168 aus dev.1 und dev.2, dazu 72 Kombinationen von Wechsel und Rückwechsel mit Undo | [Prüfskript](../tests/legacy-roundtrip.cjs) |
+| WebKit, physisches iPad und Hallenpraxis | Nicht getestet. Die WebKit-Downloadhosts lieferten HTTP 403. | [Protokoll](qa/webkit.txt) und [offene Abnahmen](../ABNAHME.md) |
+
+Die unten aufgeführten Testbefehle gelten weiterhin. Zusätzlich `node tests/legacy-roundtrip.cjs` im Git-Checkout mit allen drei historischen Commits ausführen. Das Skript liest deren `app.js` über `git show` und führt sie isoliert mit synthetischen Daten aus. Die Arbeitskopie bleibt dabei unverändert. Die historischen Python-Skripte mit fest eingetragenen Versionsnummern gehören nicht zur aktuellen Testsuite.
+
+## Entwicklung von dev.1 zu dev.2
+
+### Version und Sicherung
 
 GitHub-Refs und deren `version.js` wurden vor der Umsetzung verglichen. `main` (`f6b316b`) sowie die parallelen V8-Zweige melden `7.19.0-k1-auto-mb`. `dev/quickscout-2.0` und sein GitHub-Draft-PR enthielten mit `7.19.1-qs2-dev.1` (`4aedd4e`) die aktuellste explizite Versionsangabe. Der historische Zweig `stable-v74` enthält kein `version.js`. Die freigegebene Linie ab `f6b316b` wurde im selben Draft weitergeführt. GitHub `backup/quickscout-2.0-dev1` sichert den unveränderten Stand `4aedd4e`. Der Entwicklungsstand meldet `7.19.1-qs2-dev.2`.
 
 Der Produktauftrag aus `f34d3c1a4e58ed82d8476e444dbfec2d3b1b685d` ist unverändert im [Masterprompt](../MASTERPROMPT.md) hinterlegt. Die Arbeitssteuerung steht in [AGENTS.md](../AGENTS.md) und konkretisiert den vorhandenen Projekt-Orchestrator zur tatsächlich verfügbaren Codex-Umgebung. Code aus den parallelen V8-Zweigen wurde nicht übernommen.
 
-## Umsetzung und Gegenprüfung
+### Umsetzung und Gegenprüfung
 
 | Bereich | Reproduzierbarer Ausgangsbefund | Umsetzung und Gegenprüfung |
 |---|---|---|

@@ -1,0 +1,195 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { boot, previousKey, storeKey } = require("./team-vm.cjs");
+
+// Reduced saves from f6b316b / 4aedd4e. Neither format depends on today's fresh() defaults.
+function legacySave(compact) {
+ const starters = ["johann", "michael", "janik", "jens", "arthur", "dirk"];
+ const lineup = ["david", ...starters.slice(1)];
+ const roles = { michael: "AA1", janik: "MB1", jens: "D", arthur: "AA2", dirk: "MB2" };
+ const sub = { type: "sub", set: 1, out: "johann", inn: "david", score: "0:0", pos: 1, return: false };
+ const events = compact ? [
+  { type: "libero", team: "EVV", set: 1, rally: 0, score: "0:0", rot: 6, pos: 6, libero: "amar", replaced: "dirk", action: "enter" },
+  { ...sub, basePos: 1 },
+ ] : [sub];
+ const libero = { liberoOnCourt: "amar", liberoReplacedId: "dirk", liberoActive: true };
+ const before = { e: 0, o: 0, rot: 6, serving: false, ...libero };
+ const undo = compact
+  ? { ...before, kind: "rally", oppRot: 1, rallyCount: 0, markCount: 0, eventCount: events.length, liberoPendingReturn: false }
+  : { ...before, rallies: [], marks: [], events, lineup, subPairs: { david: "johann" }, subCount: 1, subUsed: [] };
+ const st = {
+  started: true, set: 1, e: 1, o: 0, rot: 1, serving: true,
+  lineup, roles: { ...roles, david: "Z" }, liberoIds: ["amar", "alex"], ...libero,
+  setStart: { rot: 6, serving: false, lineup: starters, roles: { ...roles, johann: "Z" } },
+  events, sets: [], marks: [], subCount: 1, subPairs: { david: "johann" }, subUsed: [],
+  rallies: [{ winner: "EVV", before: "0:0", after: "1:0", rotation: 6, servingBefore: false, phase: "K1", set: 1 }],
+  rallyUndo: [undo],
+ };
+ if (compact) st.oppRot = 1;
+ return { st, opponent: { name: "Gast", positionNumbers: { 3: "11" }, liberos: ["#32", "#"] } };
+}
+
+for (const [version, compact] of [["7.19.0", false], ["dev.1", true]]) {
+ test(version + " erhält Libero, Wechselpaar und Undo bei Migration und erneutem Laden", () => {
+  const raw = JSON.stringify(legacySave(compact));
+  const storage = new Map([[previousKey, raw]]);
+  const migrated = boot(storage);
+  const saved = JSON.parse(migrated.stored());
+  assert.equal(saved.st.teams.EVV.pairs.david, "johann");
+  assert.equal(saved.st.teams.Gegner.players["opp-3"].number, "11");
+  const reloaded = boot(storage);
+  const { api } = reloaded;
+  assert.equal(api.state().e, 1);
+  assert.equal(api.state().rot, 1);
+  assert.equal(api.courtPos("amar"), 5);
+  assert.equal(api.state().opponentTeam.players["opp-3"].number, "11");
+  assert.equal(api.state().opponentTeam.players["opp-7"].number, "32");
+  api.undoLast();
+  const match = api.state();
+  assert.equal(match.e, 0);
+  assert.equal(match.rot, 6);
+  assert.equal(match.serving, false);
+  assert.equal(match.liberoActive, true);
+  assert.equal(match.liberoReplacedId, "dirk");
+  assert.equal(api.courtPos("amar"), 6);
+  assert.equal(api.roleOf("david"), "Z");
+  assert.equal(match.subCount, 1);
+  assert.equal(api.applySub("david", "reinhold"), false);
+  assert.equal(api.applySub("david", "johann"), true);
+  const resumed = boot(reloaded.storage);
+  const stored = resumed.stored();
+  assert.equal(resumed.api.state().subCount, 2);
+  assert.equal(resumed.api.applySub("johann", "reinhold"), false, "Startspieler hat seinen Rückwechsel verbraucht");
+  assert.equal(resumed.stored(), stored);
+  assert.equal(storage.get(previousKey), raw);
+ });
+}
+
+function dev2Save() {
+ const save = legacySave(true);
+ const start = [1, 2, 3, 4, 5, 6].map(n => "opp-" + n);
+ const players = Object.fromEntries([...start, "opp-7", "opp-9", "opp-10"].map(id =>
+  [id, { id, number: id.slice(4), role: id === "opp-7" ? "L" : "?" }]));
+ save.st.opponentTeam = {
+  start, players, lineup: ["opp-9", "opp-10", ...start.slice(2)], nextId: 11,
+  pairs: { "opp-9": "opp-1", "opp-10": "opp-2" }, used: [], subCount: 2,
+  liberos: ["opp-7"], replacement: { libero: "opp-7", replaced: "opp-6", pending: false },
+ };
+ const event = { team: "Gegner", set: 1, rally: 1, rot: 1, score: "1:0" };
+ save.st.events.push({ ...event, type: "libero", action: "enter", pos: 6, libero: "opp-7", replaced: "opp-6", previousPending: false });
+ for (const pos of [1, 2]) {
+  save.st.events.push({ ...event, type: "sub", pos, basePos: pos, out: start[pos-1], inn: "opp-" + (8 + pos), return: false });
+ }
+ return save;
+}
+
+test("dev.2-Import erhält beide Wechselhistorien, Gegner-Libero und Undo über Reload", async () => {
+ const app = boot();
+ await app.importBackup(dev2Save());
+ const reloaded = boot(app.storage);
+ assert.equal(reloaded.api.state().opponentTeam.subCount, 2);
+ reloaded.api.undoLast();
+ const { api } = boot(reloaded.storage);
+ const active = api.state().opponentTeam;
+ assert.equal(active.subCount, 1);
+ assert.equal(active.lineup[1], "opp-2");
+ assert.equal(active.pairs["opp-9"], "opp-1");
+ assert.equal(active.replacement.libero, "opp-7");
+ api.undoLast();
+ assert.equal(api.state().opponentTeam.subCount, 0);
+ api.undoLast();
+ assert.equal(api.state().opponentTeam.replacement, null);
+ assert.equal(api.state().liberoReplacedId, "dirk");
+ assert.equal(api.state().subPairs.david, "johann");
+ api.undoLast();
+ assert.equal(api.state().e, 0);
+});
+
+test("Beschädigte Wechseldaten beider Teams überschreiben kein laufendes Spiel", async () => {
+ const app = boot();
+ app.api.begin(true);
+ app.api.commit("Gegner");
+ const stored = app.stored();
+ for (const mutate of [
+  st => { st.subCount = -1; },
+  st => { st.subCount = "1"; },
+  st => { st.subPairs = { david: "dirk" }; },
+  st => { st.subCount = 3; st.subUsed = ["jonas", "felix"]; },
+  st => { st.opponentTeam.subCount = 0; },
+  st => { st.opponentTeam.pairs = { "opp-9": "opp-2", "opp-10": "opp-1" }; },
+ ]) {
+  const save = dev2Save();
+  mutate(save.st);
+  await app.importBackup(save);
+  assert.equal(app.api.state().o, 1, String(mutate));
+  assert.equal(app.stored(), stored);
+ }
+});
+
+test("Alte zweite Auswechslung eines Startspielers bleibt mit ihrem tatsächlichen Stand lesbar", () => {
+ const save = legacySave(true);
+ const { st } = save;
+ st.events.push(
+  { type: "sub", set: 1, out: "david", inn: "johann", score: "1:0", pos: 6, basePos: 1, return: true },
+  { type: "sub", set: 1, out: "johann", inn: "reinhold", score: "1:0", pos: 6, basePos: 1, return: false },
+ );
+ st.lineup[0] = "reinhold";
+ delete st.roles.david;
+ st.roles.reinhold = "Z";
+ st.subPairs = { reinhold: "johann" };
+ st.subUsed = ["david", "johann"];
+ st.subCount = 3;
+ const storage = new Map([[previousKey, JSON.stringify(save)]]);
+ boot(storage);
+ const { api } = boot(storage);
+ assert.equal(api.state().subCount, 3);
+ assert.equal(api.state().lineup[0], "reinhold");
+ assert.equal(api.applySub("reinhold", "johann"), false);
+});
+
+test("Defekte 2.0-Daten werden nicht durch einen älteren Spielstand ersetzt", () => {
+ const storage = new Map([[storeKey, "{broken"], [previousKey, JSON.stringify(legacySave(true))]]);
+ const { api, stored } = boot(storage);
+ assert.equal(api.state().started, false);
+ assert.equal(stored(), "{broken");
+});
+
+test("7.19.0: regulär eingewechselter Feldspieler bleibt trotz früherer Libero-Meldung spielbar", () => {
+ // f6b316b allowed registered bench players to enter as regular substitutes.
+ const save = legacySave(false);
+ save.st.liberoIds = ["amar", "david"];
+ const raw = JSON.stringify(save);
+ const storage = new Map([[previousKey, raw]]);
+ boot(storage);
+ const { api } = boot(storage);
+ const current = api.state();
+ assert.equal(current.e, 1);
+ assert.equal(current.lineup[0], "david");
+ assert.equal(current.liberoIds.includes("david"), false);
+ assert.equal(current.liberoOnCourt, "amar");
+ assert.equal(api.applySub("david", "johann"), true);
+ assert.equal(storage.get(previousKey), raw);
+});
+
+test("Alte Libero-Automatik darf nach Undo keinen verbrauchten Wechselspieler reaktivieren", () => {
+ const save = legacySave(false);
+ const { st } = save;
+ st.events.push({ type: "sub", set: 1, out: "david", inn: "johann", score: "0:0", pos: 1, return: true });
+ st.liberoIds = ["david", "amar"];
+ const afterReturn = {
+  lineup: st.setStart.lineup, roles: st.setStart.roles, liberoOnCourt: "david",
+  subPairs: {}, subUsed: ["david", "johann"], subCount: 2,
+ };
+ Object.assign(st, afterReturn);
+ Object.assign(st.rallyUndo[0], afterReturn);
+ const storage = new Map([[previousKey, JSON.stringify(save)]]);
+ const { api } = boot(storage);
+ assert.equal(api.state().e, 1);
+ api.undoLast();
+ assert.equal(api.state().e, 0);
+ assert.equal(api.state().liberoPendingReturn, false);
+ const reloaded = boot(storage);
+ assert.equal(reloaded.api.state().started, true);
+ assert.equal(reloaded.api.state().subCount, 2);
+ assert.equal(reloaded.api.state().liberoActive, false);
+});

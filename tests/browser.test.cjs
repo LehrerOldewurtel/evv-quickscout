@@ -67,6 +67,133 @@ async function openOpponent(press) {
   await press('[data-act="opponentCourt"]');
 }
 
+test('Gegnerstatistik folgt der Spieler-ID über Nummernkorrektur, Reload und Undo', async t => {
+  const { page, press } = await open(t);
+  const correctNumber = async number => {
+    await openOpponent(press);
+    await press('[data-opp-player="2"]');
+    await page.locator('#oppPlayerNumber').fill(number);
+    await page.locator('#oppPlayerRole').selectOption('AA');
+    await press('#saveOppPlayer');
+    await press('#oppClose');
+    await press('[data-tab="rally"]');
+  };
+  await page.locator('#oppR1').fill('42');
+  await press('#startServe');
+  await correctNumber('42');
+  await press('[data-act="serve|IN"]');
+  await press('[data-act="or|#42|A3"]');
+  await press('[data-act="ob2|SET"]');
+  await press('[data-act="os|IV"]');
+  await press('[data-act="of|ERROR"]');
+  await correctNumber('43');
+  await press('[data-act="serve|IN"]');
+  assert.equal(await page.locator('[data-act="or|#42|A0"]').count(), 0);
+  await press('[data-act="or|#43|A0"]');
+  await page.reload();
+  await press('[data-tab="stats"]');
+  const rows = page.locator('h3:has-text("Gegner · Spieleraktionen") + div tbody tr');
+  assert.deepEqual(await rows.allInnerTexts(), ['#43\t2\t50%\t0\t0\t0']);
+  const trend = page.locator('h3:has-text("Gegner · Verlauf") + div b');
+  assert.deepEqual(await trend.allTextContents(), ['50%', '1', '0', '0/2']);
+  const [first, second] = (await state(page)).rallies;
+  assert.equal(first.chain[1].player, '#42');
+  assert.equal(first.chain[1].playerId, 'opp-2');
+  assert.deepEqual(first.chain.at(-1), { side: 'Gegner', type: 'Attack', route: 'IV', result: 'ERROR' });
+  assert.equal(second.chain[1].playerId, 'opp-2');
+  await press('#undo');
+  await press('[data-tab="stats"]');
+  assert.deepEqual(await rows.allInnerTexts(), ['#43\t1\t100%\t0\t0\t0']);
+  assert.deepEqual(await trend.allTextContents(), ['100%', '1', '0', '0/1']);
+});
+
+test('Gegnerstatistik berücksichtigt gleichzeitigen Nummerntausch in Annahme und Zuspiel', async t => {
+  const { page, press } = await open(t);
+  await page.locator('#oppR1').fill('42');
+  await page.locator('#oppSetter').fill('43');
+  await press('#startServe');
+  for (const [receiver, setter] of [['42', '43'], ['43', '42']]) {
+    await page.evaluate(() => window.EVV_QS_TEST.editOpponentJerseys());
+    await page.locator('#oppNum1').fill(receiver);
+    await page.locator('#oppNum2').fill(setter);
+    await press('#saveOppNum');
+    await page.reload();
+  }
+  await press('[data-act="serve|IN"]');
+  assert.equal(await page.locator('[data-act="or|#42|A3"]').count(), 0);
+  await press('[data-act="or|#43|A3"]');
+  await press('[data-act="ob2|SET"]');
+  assert.match(await page.locator('#flow').innerText(), /#42 · Zuspiel/);
+});
+
+test('Gegnerstatistik trennt Altaktionen und wertet nur gültige Annahmen', async t => {
+  const { page, press } = await open(t);
+  await press('#startServe');
+  await press('[data-tab="stats"]');
+  const trend = page.locator('h3:has-text("Gegner · Verlauf") + div b');
+  assert.deepEqual(await trend.allTextContents(), ['–', '0', '0', '–']);
+  await page.evaluate(() => {
+    const api = window.EVV_QS_TEST;
+    const receive = (playerId, quality) => ({ side: 'Gegner', type: 'Reception', playerId, player: '#12', quality });
+    api.commit('EVV', { chain: [receive('opp-1', 'A3'), receive('opp-1'), receive('opp-2', 'A1'), receive(null, 'A2')] });
+    api.commit('Gegner', { event: 'OpponentAttack', result: 'KILL', chain: [
+      { side: 'Gegner', type: 'AttackResult', result: 'DEFENDED' },
+      { side: 'Gegner', type: 'Set', target: 'III' },
+    ] });
+    api.commit('Gegner', { event: 'OpponentAttack', result: 'KILL', chain: [
+      { side: 'Gegner', type: 'Attack', result: 'KILL' },
+    ] });
+  });
+  await press('[data-tab="stats"]');
+  const rows = page.locator('h3:has-text("Gegner · Spieleraktionen") + div tbody tr');
+  assert.equal(await rows.count(), 3);
+  assert.deepEqual(await rows.locator('td:nth-child(2)').allTextContents(), ['1', '1', '1']);
+  assert.deepEqual(await trend.allTextContents(), ['67%', '3', '0', '2/3']);
+  await page.evaluate(() => {
+    for (let i = 0; i < 4; i++) window.EVV_QS_TEST.commit('EVV', { event: 'Quick' });
+  });
+  await press('[data-tab="stats"]');
+  assert.deepEqual(await trend.allTextContents(), ['67%', '3', '0', '1/5']);
+});
+
+test('Gegnerstatistik zählt Aufschlagfehler nach Strafpunkt und mehrere Angriffe je Rallye', async t => {
+  const { page, press } = await open(t);
+  await press('#startServe');
+  await press('#moreActions');
+  await press('#scoreFix');
+  await press('[data-penalty="Gegner"]');
+  assert.equal(await score(page), '0:1');
+  await press('[data-act="opponentServeError"]');
+  assert.equal(await score(page), '1:1');
+  const [serveError] = (await state(page)).rallies;
+  assert.equal(serveError.phase, 'K1');
+  assert.equal(serveError.chain[0].playerId, 'opp-2');
+  assert.equal(serveError.chain[0].result, 'ERROR');
+  await press('[data-act="serve|IN"]');
+  await press('[data-act="or||A2"]');
+  await press('[data-act="ob2|SET"]');
+  await press('[data-act="os|IV"]');
+  await press('[data-act="of|BLOCK"]');
+  await page.locator('[data-act^="ebc|"]').first().click();
+  await press('[data-act="ebr|OPP"]');
+  await press('[data-act="od|D2"]');
+  await press('[data-act="ob2|SET"]');
+  await press('[data-act="os|III"]');
+  await press('[data-act="of|KILL"]');
+  await press('#skipMark');
+  const { rallies } = await state(page);
+  assert.equal(rallies.length, 2);
+  assert.deepEqual(rallies[1].chain.filter(x => x.type === 'Attack').map(x => x.result), ['BLOCK_TOUCH', 'KILL']);
+  const metrics = await page.evaluate(() => window.EVV_SCOUTING.summarize(window.EVV_QS_TEST.state().rallies));
+  assert.deepEqual(metrics.k1, { count: 1, total: 1 });
+  assert.deepEqual(metrics.k2, { count: 0, total: 1 });
+  assert.equal(metrics.attackKill.total, 0);
+  await press('[data-tab="stats"]');
+  const trend = page.locator('h3:has-text("Gegner · Verlauf") + div b');
+  assert.deepEqual(await trend.allTextContents(), ['100%', '2', '1', '1/2']);
+  await capture(page, 'gegnerstatistik-strafpunkt', 'h3:has-text("Gegner · Verlauf") + div');
+});
+
 test('Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload', async t => {
   const { page, press } = await open(t, true);
   await press('#startServe');
@@ -99,6 +226,53 @@ test('Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload', asy
   assert.match(await page.locator('[data-opp-player="2"]').innerText(), /#42.*P2 · Z/s);
 });
 
+for (const team of ['EVV', 'Gegner']) {
+  test(team + ' · Strafpunkt mit Rotation auf P4, Rückkehr und Undo nach Reload', async t => {
+    const { page, press } = await open(t, true);
+    const own = team === 'EVV';
+    const pending = match => own ? match.liberoPendingReturn : match.opponentTeam.replacement?.pending;
+    await page.locator('#oppLibero1').fill('91');
+    await press(own ? '#startReceive' : '#startServe');
+    if (own) {
+      await press('[data-act="liberoPlanner"]');
+      await page.locator('#lpMB').selectOption('arthur');
+      await press('#lpSave');
+    } else {
+      await openOpponent(press);
+      await press('[data-opp-player="5"]');
+      await press('#oppPlayerLibero');
+      await press('#oppLEnter');
+      await press('#oppClose');
+      await press('[data-tab="rally"]');
+    }
+    const before = await state(page);
+    await press('#moreActions');
+    await press('#scoreFix');
+    if (own) await capture(page, 'strafpunkt-touch');
+    await press(`[data-penalty="${team}"]`);
+    const match = await state(page);
+    assert.equal(match.serving, own);
+    assert.equal(match.rot, own ? before.rot % 6 + 1 : before.rot);
+    assert.equal(match.oppRot, own ? 1 : 2);
+    assert.equal(match.rallies.length, 0);
+    assert.equal(match.events.at(-1).forcedLiberoReturn, team);
+    assert.equal(pending(match), true);
+    await page.reload();
+    await press(own ? '[data-act="liberoPlanner"]' : '[data-act="opponentLibero"]');
+    await press(own ? '#lpReturn' : '#oppLReturn');
+    if (await page.locator('#oppClose').isVisible()) await press('#oppClose');
+    assert.equal((await state(page)).events.at(-1).action, 'return');
+    await press('#undo');
+    assert.equal(pending(await state(page)), true);
+    await press('#undo');
+    const restored = await state(page);
+    assert.equal(pending(restored), false);
+    assert.equal(restored.serving, before.serving);
+    assert.deepEqual(restored.events, before.events);
+    assert.equal(await score(page), '0:0');
+  });
+}
+
 test('Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechsel', async t => {
   const { page, press } = await open(t);
   await press('#startReceive');
@@ -126,6 +300,62 @@ test('Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechse
   await page.locator('#subIn').selectOption('dirk');
   await press('#doSub');
   assert.deepEqual((await state(page)).events.map(event => event.type), ['libero', 'libero', 'sub', 'sub']);
+  await page.reload();
+  await press('#undo');
+  const reopened = await state(page);
+  assert.deepEqual(reopened.subPairs, { niklas: 'dirk' });
+  assert.equal(reopened.roles.niklas, 'MB2');
+  await press('#undo');
+  const initial = await state(page);
+  assert.equal(initial.subCount, 0);
+  assert.equal(initial.roles.dirk, 'MB2');
+  assert.deepEqual(initial.lineup, initial.setStart.lineup);
+  assert.deepEqual(initial.subUsed, []);
+});
+
+test('Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach Reload', async t => {
+  const { page, press } = await open(t, true);
+  await page.locator('#oppLibero1').fill('91');
+  await page.locator('#oppLibero2').fill('92');
+  await press('#startServe');
+  const evv = '[data-act="liberoPlanner"]';
+  const injury = '#modalBox summary:has-text("Spielunfähigkeit")';
+  await press(evv);
+  await page.locator('#lpLib').selectOption('amar');
+  await page.locator('#lpMB').selectOption('dirk');
+  await press('#lpSave');
+  await press(evv);
+  await press(injury);
+  await capture(page, 'libero-spielunfaehigkeit-touch');
+  await press('#lpInjurySwitch');
+  assert.equal((await state(page)).liberoOnCourt, 'alex');
+  await press(evv);
+  assert.equal(await page.locator('#lpInjurySwitch, #lpSave').count(), 0);
+  assert.match(await page.locator('#modalBox').innerText(), /spielunfähig/);
+  await press('#lpCancel');
+
+  await openOpponent(press);
+  const opponent = async () => {
+    await press('[data-opp-player="5"]');
+    await press('#oppPlayerLibero');
+  };
+  await opponent();
+  await press('#oppLEnter');
+  await opponent();
+  await press(injury);
+  await press('#oppLInjuryReturn');
+  assert.equal((await state(page)).opponentTeam.replacement, null);
+  await opponent();
+  assert.deepEqual(await page.locator('#oppLId option').allTextContents(), ['#92']);
+  await page.reload();
+  assert.deepEqual((await state(page)).unavailableLiberos, { EVV: ['amar'], Gegner: ['opp-7'] });
+  await press('#undo');
+  assert.equal((await state(page)).opponentTeam.replacement.libero, 'opp-7');
+  assert.deepEqual((await state(page)).unavailableLiberos, { EVV: ['amar'], Gegner: [] });
+  await press('#undo');
+  await press('#undo');
+  assert.equal((await state(page)).liberoOnCourt, 'amar');
+  assert.deepEqual((await state(page)).unavailableLiberos, { EVV: [], Gegner: [] });
 });
 
 test('Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen', async t => {
@@ -256,7 +486,7 @@ test('Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo',
   const secondSet = await state(page);
   assert.equal(secondSet.set, 2);
   assert.equal(secondSet.opponentTeam.start[1], replacementId);
-  assert.notEqual(secondSet.sets[0].opponentTeam.start[1], replacementId);
+  assert.notEqual(secondSet.sets[0].teams.Gegner.start[1], replacementId);
   assert.equal(secondSet.opponentTeam.subCount, 0);
 });
 

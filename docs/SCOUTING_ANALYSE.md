@@ -22,3 +22,13 @@ Ein gegnerischer Notball (`CUT`) und ein vom EVV übers Netz gespielter Dankebal
 Bei D0 kann ein direkter Abwehrfehler oder eine fortgesetzte Rallye dokumentiert werden. Der direkte Fehler enthält das Abwehrereignis und das tatsächliche Rallyeergebnis. So entsteht kein zusätzlicher Angriffsversuch. `Undo` nimmt die ohnehin gemeinsam gespeicherte Rallye mitsamt den daraus abgeleiteten Kennzahlen zurück.
 
 Die [Node-Tests](../tests/scouting-analysis.test.js) prüfen die Zähler, Nenner, Auswirkung späterer Ballbesitzphasen, einzelne Spieler, fehlende Angaben und Altspielstände. Der Matchplan verwendet dieselben Kennzahlen aus `EVV_SCOUTING.summarize()`.
+
+## Gegnerstatistik
+
+- Die Spielerzeilen folgen der gespeicherten `playerId`. Nach einer Trikotkorrektur zeigt die Statistik die aktuelle Nummer. Die bei der Aktion erfasste Nummer bleibt im Protokoll erhalten. Bei gleichzeitigen Korrekturen werden die Annahme-, Zuspiel- und Liberoangaben aus dem Setup in einem Schritt aktualisiert.
+- Aktionen ohne ID bleiben nach der damals erfassten Nummer gruppiert. Eine zufällige Übereinstimmung mit einer heutigen Trikotnummer reicht für eine nachträgliche Zuordnung nicht aus. Aktionen ohne Nummer und ID fließen nur in die Mannschaftswerte ein.
+- Die positive Annahmequote teilt A2 und A3 durch alle mit A0 bis A3 bewerteten Annahmen. Ohne Bewertung erscheint „–“. Der Verlauf zeigt die gewonnenen unter den letzten maximal fünf entschiedenen Rallyes. Vor der ersten Rallye erscheint „–“.
+- Ein erfasster Gegnerangriff zählt auch bei Abwehr oder Blockberührung. In älteren Rallyes ohne Angriffsaktion zählen ausdrücklich protokollierte abgewehrte Angriffe und ein möglicher abschließender Gegnerangriff. Ein Zuspielziel belegt keine Spieleridentität.
+- „Gegner AF“ protokolliert einen Aufschlagfehler des Gegners auf P1. Quick-Punkte erzeugen keine Aufschlagaktion. Strafpunkte und reine Spielstandkorrekturen erzeugen keine Rallye und beeinflussen weder die Annahmequote noch die K1- und K2-Stichproben.
+
+Die [Browserprüfungen](../tests/browser.test.cjs) decken Nummernkorrektur und -tausch, Reload, Undo, alte und unvollständige Aktionen, kurze Verläufe, mehrfache Angriffe und die Zuordnung des Aufschlags nach einem Strafpunkt ab.

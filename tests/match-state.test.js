@@ -5,7 +5,7 @@ const { test } = require("node:test");
 const vm = require("node:vm");
 
 const source = readFileSync(join(__dirname, "..", "app.js"), "utf8");
-const storeKey = "evvQuickScoutV77";
+const storeKey = "evvQuickScoutV2";
 
 function boot(storage = new Map(), confirmation = () => true) {
  const elements = new Map();
@@ -19,12 +19,12 @@ function boot(storage = new Map(), confirmation = () => true) {
   return elements.get(id);
  };
  let fileInput;
- let correctionButton;
+ let correctionButton, penaltyButton;
  const context = {
   document: {
    addEventListener() {},
    getElementById: element,
-   querySelectorAll: selector => selector === "[data-f]" ? [correctionButton] : [],
+   querySelectorAll: selector => selector === "[data-f]" ? [correctionButton].filter(Boolean) : selector === "[data-penalty]" ? [penaltyButton].filter(Boolean) : [],
    createElement: tag => tag === "input" ? (fileInput = makeElement()) : makeElement(),
   },
   localStorage: {
@@ -39,6 +39,11 @@ function boot(storage = new Map(), confirmation = () => true) {
  const api = context.window.EVV_QS_TEST;
  return {
   api, element, storage,
+  penalty(team) {
+   penaltyButton = { dataset: { penalty: team } };
+   element("scoreFix").onclick();
+   penaltyButton.onclick?.();
+  },
   scoreFix(team, delta) {
    correctionButton = { dataset: { f: team + "," + delta } };
    element("scoreFix").onclick();
@@ -149,7 +154,7 @@ test("Reload migriert 7.19.0-Undo und hält Gegnernummern an der aktuellen Posit
   liberoOnCourt: "amar", liberoReplacedId: "dirk", liberoActive: true,
  });
  match.coachNotes = { S1: { text: "Nach dem Ballwechsel erfasst" } };
- const storage = new Map([[storeKey, JSON.stringify({
+ const storage = new Map([["evvQuickScoutV77", JSON.stringify({
   st: match,
   opponent: { name: "Gast", libero: "#12", positionNumbers: { 1: "7" } },
  })]]);
@@ -201,11 +206,63 @@ test("Backup und Reload erhalten kompakte Undo-Einträge samt Punktkorrektur", a
  original.scoreFix("e", 1);
  const stored = JSON.parse(original.storage.get(storeKey));
  const copy = boot();
- await copy.loadBackup({ schema: "EVV-QuickScout-1", match: stored.st, opponent: stored.opponent });
+ await copy.loadBackup({ schema: "EVV-QuickScout-2", match: stored.st, opponent: stored.opponent });
  const reloaded = boot(copy.storage);
  assert.deepEqual(score(reloaded.api), [1, 1, 1, 2, false]);
  reloaded.api.undoLast();
  assert.deepEqual(score(reloaded.api), [0, 1, 1, 2, false]);
  reloaded.api.undoLast();
  assert.deepEqual(score(reloaded.api), [0, 0, 1, 1, true]);
+});
+
+test("Strafpunkt bei eigenem Aufschlag entscheidet den Satz und lässt sich nach Reload zurücknehmen", () => {
+ const { api, storage, penalty } = boot();
+ api.begin(true, 6);
+ for (let n = 0; n < 24; n++) api.commit("EVV");
+ penalty("EVV");
+ penalty("Gegner");
+ assert.deepEqual(score(api), [25, 0, 6, 1, true]);
+ assert.equal(api.state().setEnded, true);
+ assert.equal(api.state().rallies.length, 24);
+ const loaded = boot(storage);
+ loaded.api.undoLast();
+ assert.equal(loaded.api.state().setEnded, false);
+ assert.deepEqual(score(loaded.api), [24, 0, 6, 1, true]);
+ assert.equal(loaded.api.state().events.length, 0);
+});
+
+test("Teamformat speichert beide Aufstellungen genau einmal und schützt vor widersprüchlichen Importen", async () => {
+ const app = boot();
+ app.api.begin(false, 5);
+ app.api.applyLiberoReplacement("amar", "dirk");
+ app.api.commit("EVV");
+ const original = app.storage.get(storeKey);
+ const { st, opponent } = JSON.parse(original);
+ for (const key of ["rot", "oppRot", "subPairs", "lineup", "opponentTeam", "liberoActive"]) {
+  assert.equal(Object.hasOwn(st, key), false);
+ }
+ for (const team of Object.values(st.teams)) {
+  assert.equal(team.start.length, 6);
+  assert.equal(new Set(team.lineup).size, 6);
+  for (const id of team.lineup) assert.equal(team.players[id].id, id);
+ }
+ assert.equal(st.teams.EVV.startRotation, 5);
+ assert.equal(st.teams.EVV.rotation, 6);
+ assert.deepEqual(st.teams.EVV.players.david.allowedRoles, ["AA", "Z"]);
+ assert.equal(st.teams.EVV.replacement.replaced, "dirk");
+ for (const corrupt of [
+  m => { m.lineup = m.teams.EVV.lineup; },
+  m => { m.teams.EVV.unavailable = ["amar"]; },
+  m => { m.teams.EVV.replacement.replaced = "jens"; },
+  m => { m.teams.Gegner.unavailable = ["unknown"]; },
+  m => { delete m.teams.EVV.players.johann; },
+  m => { m.teams.Gegner.rotation = 7; },
+ ]) {
+  const match = structuredClone(st);
+  match.e = 11;
+  corrupt(match);
+  await app.loadBackup({ schema: "EVV-QuickScout-2", match, opponent });
+  assert.equal(app.api.state().e, 1);
+  assert.equal(app.storage.get(storeKey), original);
+ }
 });

@@ -24,5 +24,14 @@ Die Regelgrundlage für diese Prüfung sind FIVB-Hallenvolleyballregeln 7.6 (Rot
 ## Weiterentwicklung und offene Anforderungen
 
 - Die zweite Entwicklungsphase ergänzt für den [Gegner](GEGNER_AUFSTELLUNG.md) zwei Liberos, bestätigte Ersetzungen und Rückkehr sowie eigene Historie und Ballwechselabstand.
-- Sonderfälle des relevanten Wettbewerbs für den Ballwechselabstand, insbesondere eine durch Strafe ausgelöste Rotation des Liberos auf P4 und die Spielunfähigkeit eines aktiven Liberos, sind nicht als eigene Erfassungsvorgänge umgesetzt.
 - Die taktische Feldvorschau zeigt die tatsächliche Besetzung der aktuellen Rotation. Andere Läufer sind eine Vorschau der Feldspieler, wodurch keine weiteren Libero-Ereignisse entstehen. Bestehende importierte Einsätze bleiben als aktueller Zustand erhalten, soweit sie regeltechnisch darstellbar sind. Für sie wird keine nachträgliche Ersetzungshistorie erzeugt.
+
+## Strafpunkte und Spielunfähigkeit ab dev.3
+
+Im Menü **± Punkt** lassen die vier Korrekturtasten Aufschlag, Rotation und Ballwechselstatistik unverändert. **Strafpunkt für EVV** und **Strafpunkt für Gegner** bezeichnen die Mannschaft, die Punkt und Aufschlag erhält. Bei Aufschlagwechsel rotiert nur diese Mannschaft. Satz- und Matchende folgen dem neuen Punktestand. Im Verlauf unter „Strafpunkte und Korrekturen“ ist der Vorgang getrennt von den Rallyes sichtbar. [Touch-Ansicht](qa/screenshots/strafpunkt-touch.png)
+
+Wird ein Libero dabei von P5 nach P4 gedreht, ist die Rückkehr seines Feldspielers sofort zulässig und vor der nächsten Rallye erforderlich. Die Freigabe gehört zur betroffenen Mannschaft und gilt nur für die erzwungene Rückkehr. Ein weiterer Eintritt ohne abgeschlossenen Ballwechsel bleibt gesperrt. Undo nimmt die Rückkehr und anschließend den Strafpunkt einzeln zurück. Eine Korrektur des Zahlenstands löst keine solche Freigabe aus.
+
+Unter **Spielunfähigkeit erfassen** kann ein aktiver Libero sofort durch seinen Feldspieler oder den anderen verfügbaren Libero ersetzt werden. Die ausgefallene Person bleibt über Reload und Satzwechsel bis zum Spielende gesperrt. Eine irrtümliche Meldung lässt sich als letztes Ereignis mit Undo zurücknehmen. Diese Vorgänge verbrauchen keinen regulären Spielerwechsel. [Touch-Ansicht](qa/screenshots/libero-spielunfaehigkeit-touch.png)
+
+[Automatisierte Sonderfälle](../tests/libero-injury.test.js) und [Chromium](../tests/browser.test.cjs) prüfen beide Mannschaften, auch Ausfall auf P5, anschließende Strafrotation, Pflichtrückkehr, Reload und dreifaches Undo. Regelannahme für die beiden Ausnahmen ist FIVB 19.3.2.1. Die aktuelle FIVB-/DVV-Fassung war im Testnetz nicht abrufbar. Die Wertung eines Strafpunkts für andere freiwillige Ersetzungen nach 6.1.3 ist fachlich zu bestätigen. Eine Neubenennung bei Ausfall aller Liberos nach 19.4 ist offen.
