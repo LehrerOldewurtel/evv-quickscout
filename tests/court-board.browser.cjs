@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const test = require("node:test");
 const pw = require("playwright");
+const engine = process.env.QUICKSCOUT_BROWSER || "chromium";
 
 async function screenPoint(page, x, y) {
   return page.locator(".evv-court-board svg").evaluate((svg, point) => {
@@ -14,7 +15,7 @@ async function screenPoint(page, x, y) {
 }
 
 async function setup(t, touch) {
-  const browser = await pw.chromium.launch({ executablePath: process.env.QUICKSCOUT_BROWSER_PATH });
+  const browser = await pw[engine].launch({ executablePath: process.env.QUICKSCOUT_BROWSER_PATH });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 900, height: 1100 }, hasTouch: touch });
   const page = await context.newPage();
@@ -35,8 +36,9 @@ async function setup(t, touch) {
       onChange: drawing => { window.saved = JSON.stringify(drawing); },
     });
   });
-  const touchSession = touch ? await context.newCDPSession(page) : null;
+  const touchSession = touch && engine === "chromium" ? await context.newCDPSession(page) : null;
   const tap = async selector => {
+    if (!touchSession) return page.locator(selector).tap();
     const box = await page.locator(selector).boundingBox();
     const p = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await touchSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
@@ -49,6 +51,25 @@ async function setup(t, touch) {
       await touchSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [a] });
       await touchSession.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [b] });
       await touchSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else if (touch) {
+      // Playwright exposes native WebKit taps, but no touch drag API. Drive the
+      // board's touch pointer handlers and emulate browser pointer capture.
+      await page.evaluate(({ a, b }) => {
+        const svg = document.querySelector(".evv-court-board svg");
+        const original = svg.setPointerCapture;
+        svg.setPointerCapture = () => {};
+        try {
+          const send = (target, type, point, buttons) => target.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerType: "touch", pointerId: 7,
+            isPrimary: true, buttons, clientX: point.x, clientY: point.y,
+          }));
+          send(document.elementFromPoint(a.x, a.y) || svg, "pointerdown", a, 1);
+          send(svg, "pointermove", b, 1);
+          send(svg, "pointerup", b, 0);
+        } finally {
+          svg.setPointerCapture = original;
+        }
+      }, { a, b });
     } else {
       await page.mouse.move(a.x, a.y);
       await page.mouse.down();
