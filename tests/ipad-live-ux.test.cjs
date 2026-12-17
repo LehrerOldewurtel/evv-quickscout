@@ -11,7 +11,7 @@ const mimeTypes = {
   '.webmanifest': 'application/manifest+json',
 };
 
-test('iPad landscape puts live scouting buttons above the fixed game dock', async t => {
+test('iPad landscape keeps live buttons and opponent board touch targets reachable', async t => {
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     const file = pathname === '/' ? 'index.html' : pathname.slice(1);
@@ -30,7 +30,9 @@ test('iPad landscape puts live scouting buttons above the fixed game dock', asyn
   const engine = process.env.QUICKSCOUT_BROWSER || 'chromium';
   const browser = await playwright[engine].launch({ executablePath: process.env.QUICKSCOUT_BROWSER_PATH });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1280, height: 740 }, hasTouch: true });
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 740 }, hasTouch: true, reducedMotion: 'reduce',
+  });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
@@ -79,4 +81,12 @@ test('iPad landscape puts live scouting buttons above the fixed game dock', asyn
   await page.waitForFunction(() => document.getElementById('oppScore').textContent === '1', null, { timeout: 5000 });
   assert.equal(await page.locator('.receptionGrid .row').count(), 5);
   await checkLiveLayout('K1');
+
+  await press('[data-tab="opponent"]');
+  await press('[data-act="opponentCourt"]');
+  const opponentMarker = page.locator('#opponentLineupCourt [data-opp-player="2"]');
+  await opponentMarker.scrollIntoViewIfNeeded();
+  await opponentMarker.tap();
+  await page.locator('#oppPlayerNumber').waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await page.locator('#modalBox h2').innerText(), 'Gegner · P2');
 });
