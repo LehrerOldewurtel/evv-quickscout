@@ -428,6 +428,65 @@ test('Hallenlauf: Live-Touch quer/hoch, Abwehrschema, Einzel-Drag und IV-Variant
   await press('[data-timeout-route="IV"]');
   assert.equal(await page.locator('#tacticsDefenseLane').inputValue(), 'IV');
   assert.equal(await page.locator('#tacticsCourt .evv-landing-zone[data-zone="5"]').getAttribute('data-count'), '1');
+
+  await page.locator('#tacticsDefenseLane').selectOption('PIPE');
+  const selectScheme = async (control, value) => {
+    const field = page.locator(control);
+    if (!await field.isVisible()) await press('#tacticsDefenseOptions > summary');
+    await field.selectOption(value);
+  };
+  const geometry = () => page.locator('#tacticsCourt svg').evaluate(svg => {
+    const players = [...svg.querySelectorAll('[data-team="EVV"][data-defense-slot]')].map(marker => {
+      const { e: x, f: y } = marker.transform.baseVal.getItem(0).matrix;
+      return { slot: marker.dataset.defenseSlot, role: marker.dataset.role, position: marker.dataset.position,
+        target: marker.dataset.defenseTarget, blocker: marker.dataset.blocker === 'true', x, y };
+    });
+    return { block: svg.dataset.defenseBlock, cover: svg.dataset.defenseCover, players };
+  });
+  const blockers = board => board.players.filter(player => player.blocker)
+    .map(player => [player.slot, player.role, player.position]).sort((a, b) => a[0].localeCompare(b[0]));
+  const slotX = (board, slot) => board.players.find(player => player.slot === slot).x;
+  const deep = board => board.players.find(player => player.target === 'VI');
+  await selectScheme('#tacticsDefenseBlock', 'single');
+  const single = await geometry();
+  assert.equal(single.block, 'single');
+  assert.deepEqual(blockers(single), [['III', 'MB1', '4']]);
+  await selectScheme('#tacticsDefenseBlock', 'double-ii');
+  const right = await geometry();
+  assert.equal(right.block, 'double-ii');
+  assert.deepEqual(blockers(right), [['II', 'D', '3'], ['III', 'MB1', '4']]);
+  await selectScheme('#tacticsDefenseCover', 'line');
+  const lineRight = await geometry();
+  assert.match(await page.locator('#tacticsInfo').innerText(), /Diagonale offen/);
+  await selectScheme('#tacticsDefenseCover', 'diagonal');
+  const diagonalRight = await geometry();
+  assert.match(await page.locator('#tacticsInfo').innerText(), /Linie offen/);
+  assert.ok(deep(lineRight).x < deep(diagonalRight).x);
+  await selectScheme('#tacticsDefenseCover', 'neutral');
+  await selectScheme('#tacticsDefenseBlock', 'double-iv');
+  const left = await geometry();
+  assert.equal(left.block, 'double-iv');
+  assert.deepEqual(blockers(left), [['III', 'MB1', '4'], ['IV', 'AA1', '2']]);
+  assert.ok(slotX(left, 'IV') < slotX(left, 'III') && slotX(left, 'III') < slotX(single, 'III'));
+  assert.ok(slotX(single, 'III') < slotX(right, 'III') && slotX(right, 'III') < slotX(right, 'II'));
+
+  await selectScheme('#tacticsDefenseCover', 'line');
+  const line = await geometry();
+  assert.equal(line.cover, 'line');
+  assert.match(await page.locator('#tacticsInfo').innerText(), /Diagonale offen/);
+  await selectScheme('#tacticsDefenseCover', 'diagonal');
+  const diagonal = await geometry();
+  assert.equal(diagonal.cover, 'diagonal');
+  assert.match(await page.locator('#tacticsInfo').innerText(), /Linie offen/);
+  assert.ok(deep(line).x > deep(diagonal).x);
+  for (const board of [single, right, left, lineRight, diagonalRight, line, diagonal]) assert.ok(deep(board).y >= 846);
+
+  await press('#tacticsSaveDefault');
+  await page.reload();
+  await press('[data-tab="tactics"]');
+  await page.locator('#tacticsPhase').selectOption('defense');
+  await page.locator('#tacticsDefenseLane').selectOption('PIPE');
+  assert.deepEqual(await geometry(), diagonal);
 });
 
 async function documentedBlock(page, press) {

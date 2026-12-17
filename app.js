@@ -1190,12 +1190,18 @@ function defenseTacticsView(){
   defaults[rotationKey]?"Läufervariante":defaults[general]?"Teamvariante":"Grundform",
   zones.length?`${zones.length} dokumentierte Landepunkte${observedInMatch?"":" im Match"}`:null].filter(Boolean).join(" · ");
  const options=tacticsOptions;
+ const board=globalThis.EVVCourtBoard;
+ const blockSettings=board.defenseBlockSettings(drawing.defenseBlock);
+ const coverText=value=>{
+  const {cover,shift}=board.defenseBlockPlan(route,value);
+  return shift?cover==="line"?" · Diagonale offen":" · Linie offen":"";
+ };
  $("flow").innerHTML=`<h2>Feldabwehr</h2><div class="tactics-options defenseOptions">
   <label>Modus<select id="tacticsPhase">${options(tacticsPhases,"defense")}</select></label>
   <label>Verteidigung<select id="tacticsDefenseTeam"><option value="EVV" ${team==="EVV"?"selected":""}>EVV</option><option value="Gegner" ${team==="Gegner"?"selected":""}>${esc(opponent.name)}</option></select></label>
   <label>Angriffsort<select id="tacticsDefenseLane">${options(defenseRoutes,route)}</select></label>
  </div><div class="defenseInfo">
-  <p class="small" id="tacticsInfo">${esc(info)}</p>
+  <p class="small" id="tacticsInfo">${esc(info)}<span id="tacticsDefenseCoverage">${coverText(blockSettings)}</span></p>
   <p id="tacticsOverlap" class="tactics-overlap" role="status"></p>
  </div><div class="tacticActions defenseActions">
   <button id="tacticsDefenseSwap" ${wing&&libero?"":"disabled"}>AA ↔ L</button>
@@ -1204,6 +1210,8 @@ function defenseTacticsView(){
   <details id="tacticsDefenseOptions" class="defenseDetails" ${defenseSelection.optionsOpen?"open":""}>
    <summary>Abwehroptionen</summary>
    <div class="defenseOptionControls">
+    <label>Blocktyp<select id="tacticsDefenseBlock">${options([["auto","Automatisch"],["single","Einerblock"],["double-ii","Doppelblock II"],["double-iv","Doppelblock IV"]],blockSettings.type)}</select></label>
+    <label>Blockrichtung<select id="tacticsDefenseCover">${options([["neutral","Neutral"],["line","Linienblock"],["diagonal","Diagonalblock"]],blockSettings.cover)}</select></label>
     <label>App-Rotation<select id="tacticsDefenseRotation">${options([["","Aktuell (R"+current+")"],...RULE_POSITIONS.map(value=>[value,"R"+value])],defenseSelection.rotation||"")}</select></label>
     <label class="defenseScope"><input id="tacticsDefenseRotationSpecific" type="checkbox" ${specific?"checked":""}> Für diesen Läufer speichern</label>
     <button id="tacticsDefenseApply">Schema anwenden</button>
@@ -1213,6 +1221,10 @@ function defenseTacticsView(){
  </div><div id="tacticsCourt" class="defenseCourt"></div>`;
  function keep(value){
   st.tacticalLayouts={...st.tacticalLayouts,[layoutKey]:value};
+  const {type,cover}=board.defenseBlockSettings(value.defenseBlock);
+  $("tacticsDefenseBlock").value=type;
+  $("tacticsDefenseCover").value=cover;
+  $("tacticsDefenseCoverage").textContent=coverText(value.defenseBlock);
   saveLocal();
  }
  flowCourt=globalThis.EVVCourtBoard.mount($("tacticsCourt"),{
@@ -1230,6 +1242,11 @@ function defenseTacticsView(){
  $("tacticsDefenseLane").onchange=event=>{defenseSelection={...defenseSelection,route:defenseRouteKey(event.target.value),observations:null};render()};
  const detailOptions=$("tacticsDefenseOptions");
  detailOptions.ontoggle=()=>{if(detailOptions.isConnected)defenseSelection.optionsOpen=detailOptions.open};
+ const updateBlock=()=>flowCourt.applyDrawing(board.configureDefenseDrawing(flowCourt.getDrawing(),defending,route,{
+  type:$("tacticsDefenseBlock").value,cover:$("tacticsDefenseCover").value,
+ }));
+ $("tacticsDefenseBlock").onchange=updateBlock;
+ $("tacticsDefenseCover").onchange=updateBlock;
  $("tacticsDefenseRotation").onchange=event=>{
   defenseSelection.rotation=Number(event.target.value)||null;
   defenseSelection.optionsOpen=detailOptions.open;
@@ -1253,13 +1270,13 @@ function defenseTacticsView(){
  };
  if(wing&&libero)$("tacticsDefenseSwap").onclick=()=>{
   const value=flowCourt.getDrawing(), a=team+":"+wing.id, b=team+":"+libero.id;
-  const left=value.positions[a]||{x:wing.x,y:wing.y},right=value.positions[b]||{x:libero.x,y:libero.y};
+  const left=flowCourt.playerPoint(wing),right=flowCourt.playerPoint(libero);
   flowCourt.applyDrawing({...value,defenseSwap:!value.defenseSwap,positions:{...value.positions,[a]:right,[b]:left}});
  };
  if(observationAllowed)$("tacticsDefenseObserve").onclick=()=>{
-  const drawing=flowCourt.getDrawing(),{positions}=drawing;
-  defenseObservation={match:st,rally:st.rallies.length,value:{team,route,set:st.set,rotation,positions:defending.map(player=>{
-   const xy=positions[team+":"+player.id]||player;
+  const drawing=flowCourt.getDrawing(),{kind,cover}=board.defenseBlockPlan(route,drawing.defenseBlock);
+  defenseObservation={match:st,rally:st.rallies.length,value:{team,route,set:st.set,rotation,block:{type:kind,cover},positions:defending.map(player=>{
+   const xy=flowCourt.playerPoint(player);
    return {playerId:player.playerId,position:player.position,role:player.role,slot:globalThis.EVVCourtBoard.defenseSlot(player,drawing),x:xy.x,y:xy.y};
   })}};
   toast("Beobachtete Stellung für diesen Ballwechsel vorgemerkt");

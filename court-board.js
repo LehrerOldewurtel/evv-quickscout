@@ -15,6 +15,14 @@ const distance = (a, b) => Math.hypot((a.x - b.x) * WIDTH, (a.y - b.y) * HEIGHT)
 const copy = value => JSON.parse(JSON.stringify(value));
 const playerKey = player => player.team + ":" + String(player.id);
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const blockTypes = ["auto", "single", "double-ii", "double-iv"];
+const covers = ["neutral", "line", "diagonal"];
+
+function defenseBlockSettings(value) {
+ const type = blockTypes.includes(value?.type) ? value.type : "auto";
+ const cover = covers.includes(value?.cover) ? value.cover : "neutral";
+ return {type, cover};
+}
 
 function normalizeDrawing(value) {
  const positions = Object.fromEntries(Object.entries(value?.positions || {})
@@ -31,7 +39,8 @@ function normalizeDrawing(value) {
   ids.add(arrow.id);
   if (arrows.length >= LIMIT) break;
  }
- return { arrows, positions, ...(value?.defenseSwap===true ? {defenseSwap:true} : {}) };
+ return { arrows, positions, ...(value?.defenseSwap===true ? {defenseSwap:true} : {}),
+  ...(value?.defenseBlock ? {defenseBlock:defenseBlockSettings(value.defenseBlock)} : {}) };
 }
 
 function defenseSlot(player, drawing) {
@@ -79,6 +88,45 @@ function defensePlayers(players, pattern) {
  });
 }
 
+function defenseBlockPlan(route, value) {
+ const {type,cover} = defenseBlockSettings(value);
+ const kind = type === "auto" ? route === "IV" ? "double-ii" : route === "II" ? "double-iv" : "single" : type;
+ const side = kind === "double-ii" ? 1 : kind === "double-iv" ? -1 : route === "IV" ? 1 : ["II","I"].includes(route) ? -1 : 0;
+ const outer = side === 1 ? "II" : side === -1 ? "IV" : "III";
+ const edgeX = side === 1 ? .83 : side === -1 ? .17 : .5;
+ const blockers = kind === "single" ? {[outer]:edgeX} : {[outer]:edgeX,III:edgeX - side * .115};
+ return {kind,cover,blockers,shift:cover === "line" ? -side * .14 : cover === "diagonal" ? side * .14 : 0};
+}
+
+function defenseBlockPoint(player, plan) {
+ const slot = player.defenseSlot;
+ if (own(plan.blockers,slot)) return {x:plan.blockers[slot],y:.10};
+ if (["I","V","VI"].includes(slot)) {
+  return {x:clamp(player.x + plan.shift,.08,.92),y:slot === "VI" ? Math.max(player.y,.88) : player.y};
+ }
+ return {x:clamp(player.x + plan.shift * .5,.08,.92),y:Math.max(player.y,.20)};
+}
+
+function configureDefenseDrawing(drawing, players, route, setting) {
+ const defenseBlock = defenseBlockSettings(setting);
+ const before = defenseBlockPlan(route,drawing.defenseBlock);
+ const after = defenseBlockPlan(route,defenseBlock);
+ const positions = {...drawing.positions};
+ for (const player of players) {
+  const key = playerKey(player);
+  if (!positions[key]) continue;
+  const slot = defenseSlot(player,drawing);
+  const base = slot === player.defenseSlot ? player : players.find(candidate=>candidate.defenseSlot === slot) || player;
+  const oldPoint = defenseBlockPoint(base,before);
+  const newPoint = defenseBlockPoint(base,after);
+  positions[key] = normalized({
+   x:clamp(positions[key].x + newPoint.x - oldPoint.x,.055,.945),
+   y:clamp(positions[key].y + newPoint.y - oldPoint.y,.06,.94),
+  });
+ }
+ return {...drawing,positions,defenseBlock};
+}
+
 function mount(root, options = {}) {
  const editor = options.mode === "editor";
  const drawTools = editor && !options.playerOnly;
@@ -106,7 +154,10 @@ function mount(root, options = {}) {
  const svg = surface.querySelector("svg");
  root.replaceChildren(surface);
 
- const playerHalf = (player, current) => current.positions[playerKey(player)] || player;
+ const blockPlan = current => current === drawing ? activeBlock : defenseBlockPlan(options.attackRoute,current.defenseBlock);
+ let activeBlock = defenseBlockPlan(options.attackRoute,drawing.defenseBlock);
+ const basePlayerHalf = (player, current) => options.defendingTeam === player.team ? defenseBlockPoint(player,blockPlan(current)) : player;
+ const playerHalf = (player, current) => current.positions[playerKey(player)] || basePlayerHalf(player,current);
  const mirrored = team => team === "Gegner" && options.mirrorOpponent;
  const fieldPoint = (xy, team) => ({ x: mirrored(team) ? 1 - xy.x : xy.x, y: (1 + (team === "EVV" ? xy.y : -xy.y)) / 2 });
  const svgPoint = xy => ({ x: xy.x * WIDTH, y: xy.y * HEIGHT });
@@ -159,9 +210,10 @@ function mount(root, options = {}) {
      labelAbove(player, current, xy, caption, true) ? "name-above-horizontal" : ""].join(" ")
    : "";
   const slot = defenseSlot(player,current);
-  const label = [esc(player.teamLabel || player.team), number, esc(name), esc(role), player.libero ? "Libero" : "", slot ? "P" + esc(player.position) + " · Abwehr " + esc(slot) : ""].filter(Boolean).join(" ");
+  const blocker = options.defendingTeam === player.team && own(blockPlan(current).blockers,slot);
+  const label = [esc(player.teamLabel || player.team), number, esc(name), esc(role), player.libero ? "Libero" : "", slot ? "P" + esc(player.position) + " · Abwehr " + esc(slot) : "", blocker ? "Block" : ""].filter(Boolean).join(" ");
   const interactive = editor || options.onPlayerSelect;
-  return `<g class="evv-court-player ${className}" data-player="${esc(playerKey(player))}" ${slot ? `data-team="${esc(player.team)}" data-position="${esc(player.position)}" data-role="${esc(player.role || "?")}" data-defense-slot="${esc(player.defenseSlot)}" data-defense-target="${esc(slot)}"` : ""} transform="translate(${xy.x},${xy.y})" ${interactive ? `tabindex="0" role="button" aria-label="${label}"` : ""}>
+  return `<g class="evv-court-player ${className}" data-player="${esc(playerKey(player))}" ${slot ? `data-team="${esc(player.team)}" data-position="${esc(player.position)}" data-role="${esc(player.role || "?")}" data-defense-slot="${esc(player.defenseSlot)}" data-defense-target="${esc(slot)}"` : ""} ${blocker ? 'data-blocker="true"' : ""} transform="translate(${xy.x},${xy.y})" ${interactive ? `tabindex="0" role="button" aria-label="${label}"` : ""}>
   <circle class="evv-player-hit" r="28"/><circle class="evv-player-disc" r="23"/><text dominant-baseline="central" text-anchor="middle" class="${jerseyText.length > 3 ? "evv-jersey-small" : ""}">${esc(jerseyText)}</text>
   ${player.libero && !slot ? '<text x="21" y="-17" class="evv-libero-label">L</text>' : ""}
   ${caption ? `<g class="${nameClass}" aria-hidden="true"><text x="0" y="40" text-anchor="middle">${esc(caption)}</text></g>` : ""}</g>`;
@@ -183,6 +235,12 @@ function mount(root, options = {}) {
  const attackSpot = origin && svgPoint(fieldPoint({x:origin[0],y:origin[1]},attacker));
  const attackMark = attackSpot ? `<path class="evv-attack-origin" data-attack-route="${esc(options.attackRoute)}" transform="translate(${attackSpot.x},${attackSpot.y})" d="M 0 -12 L 12 0 L 0 12 L -12 0 Z"><title>Gewählter Angriffsort ${esc(options.attackRoute)}</title></path>` : "";
  function draw(current = drawing) {
+  if(options.defendingTeam){
+   activeBlock = defenseBlockPlan(options.attackRoute,drawing.defenseBlock);
+   const plan = blockPlan(current);
+   svg.dataset.defenseBlock = plan.kind;
+   svg.dataset.defenseCover = plan.cover;
+  }
   const active = current.arrows.find(arrow => arrow.id === selected);
   const focus = svg.contains(document.activeElement) ? document.activeElement.dataset : null;
   svg.innerHTML = `<defs>${Object.keys(TYPES).map(type => `<marker class="evv-arrow-${type}" id="${key}-${type}" viewBox="0 0 15 14" refX="13" refY="7" markerWidth="15" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 15 7 L 0 14 Z"/></marker>`).join("")}</defs>
@@ -407,11 +465,12 @@ function mount(root, options = {}) {
    draw();
   },
   getDrawing() { return copy(drawing); },
+  playerPoint(player) { const {x,y}=playerHalf(player,drawing);return {x,y}; },
   applyDrawing(value) { if (editor && !gesture) change(normalizeDrawing(value)); },
   undoDrawing() { if (editor && !gesture) applyHistory("undo"); },
  };
 }
 
-global.EVVCourtBoard = { mount, normalizeDrawing, defensePlayers, defenseSlot };
+global.EVVCourtBoard = { mount, normalizeDrawing, defensePlayers, defenseSlot, defenseBlockSettings, defenseBlockPlan, defenseBlockPoint, configureDefenseDrawing };
 if (typeof module !== "undefined" && module.exports) module.exports = global.EVVCourtBoard;
 })(globalThis);

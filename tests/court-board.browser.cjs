@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const test = require("node:test");
 const pw = require("playwright");
+const engine = process.env.QUICKSCOUT_BROWSER || "chromium";
 
 async function screenPoint(page, x, y) {
   return page.locator(".evv-court-board svg").evaluate((svg, point) => {
@@ -14,7 +15,7 @@ async function screenPoint(page, x, y) {
 }
 
 async function setup(t, touch) {
-  const browser = await pw.chromium.launch({ executablePath: process.env.QUICKSCOUT_BROWSER_PATH });
+  const browser = await pw[engine].launch({ executablePath: process.env.QUICKSCOUT_BROWSER_PATH });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 900, height: 1100 }, hasTouch: touch });
   const page = await context.newPage();
@@ -35,13 +36,8 @@ async function setup(t, touch) {
       onChange: drawing => { window.saved = JSON.stringify(drawing); },
     });
   });
-  const touchSession = touch ? await context.newCDPSession(page) : null;
-  const tap = async selector => {
-    const box = await page.locator(selector).boundingBox();
-    const p = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    await touchSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
-    await touchSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  };
+  const touchSession = touch && engine === "chromium" ? await context.newCDPSession(page) : null;
+  const tap = selector => page.locator(selector).tap();
   const drag = async (x1, y1, x2, y2) => {
     const a = await screenPoint(page, x1, y1);
     const b = await screenPoint(page, x2, y2);
@@ -50,6 +46,7 @@ async function setup(t, touch) {
       await touchSession.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [b] });
       await touchSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     } else {
+      // Playwright provides touch taps in WebKit. Pointer drag uses its mouse driver.
       await page.mouse.move(a.x, a.y);
       await page.mouse.down();
       await page.mouse.move(b.x, b.y, { steps: 4 });
