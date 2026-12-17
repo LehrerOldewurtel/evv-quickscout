@@ -9,7 +9,7 @@ const app = path.resolve(__dirname, '..');
 const engine = process.env.QUICKSCOUT_BROWSER || 'chromium';
 const evidence = process.env.QUICKSCOUT_SCREENSHOTS;
 const assets = new Map([
-  ['index.html', 'text/html'], ['app.js', 'text/javascript'], ['compact.js', 'text/javascript'],
+  ['index.html', 'text/html'], ['spiel.html', 'text/html'], ['app.js', 'text/javascript'], ['compact.js', 'text/javascript'],
   ['sw.js', 'text/javascript'], ['version.js', 'text/javascript'], ['styles.css', 'text/css'],
   ['manifest.webmanifest', 'application/manifest+json'],
   ['formationen.js', 'text/javascript'], ['court-board.js', 'text/javascript'],
