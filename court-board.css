@@ -45,6 +45,7 @@
   stroke-width: 3;
   pointer-events: none;
 }
+.evv-court-player[data-blocker="true"] .evv-player-disc { stroke: #ffe091; stroke-width: 4; }
 .defenseScope {
   display: flex;
   align-items: center;
