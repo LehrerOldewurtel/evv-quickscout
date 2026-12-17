@@ -1353,7 +1353,7 @@ function rally(){
  if(!st.serving){
   const rows=receivers().map(id=>`<div class="row"><b>${esc(nm(id))} #${jersey(id)} · P${courtPos(id)}</b>${
    ["A3","A2","A1","A0"].map(q=>B(q,`rec|${id}|${q}`,q==="A3"?"good":q==="A0"?"bad":"")).join("")}</div>`).join("");
-  $("flow").innerHTML=`<div class="sectionTitle"><h2>K1 · Annahme</h2>${B("Annahme anpassen","receptionPlanner")}</div>${quickPoints}${rows}
+  $("flow").innerHTML=`<div class="sectionTitle"><h2>K1 · Annahme</h2>${B("Annahme anpassen","receptionPlanner")}</div>${quickPoints}<div class="receptionGrid">${rows}</div>
   <div class="grid2">${B("Gegner-Aufschlagfehler","opponentServeError","good")}${B("Gegner-Ass","opponentServeAce","bad")}</div>${rallyTools}`;
  } else {
   $("flow").innerHTML=`<h2>K2 · Aufschlag</h2>${quickPoints}<div class="grid3">${B("ASS","serve|ACE","good")}${B("FEHLER","serve|ERR","bad")}${B("IM SPIEL","serve|IN","blue")}</div>${rallyTools}`;
