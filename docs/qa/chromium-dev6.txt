@@ -1,0 +1,32 @@
+✔ Gegnerstatistik folgt der Spieler-ID über Nummernkorrektur, Reload und Undo (8899.789466ms)
+✔ Gegnerstatistik berücksichtigt gleichzeitigen Nummerntausch in Annahme und Zuspiel (2748.980581ms)
+✔ Gegnerstatistik trennt Altaktionen und wertet nur gültige Annahmen (1955.468766ms)
+✔ Gegnerstatistik zählt Aufschlagfehler nach Strafpunkt und mehrere Angriffe je Rallye (3223.304426ms)
+✔ Tastaturfokus bleibt nach einem EVV-Wechsel bei der Aufstellung (1891.926137ms)
+✔ Tastaturfokus bleibt nach einer Libero-Ersetzung bei der Live-Aktion (1683.682128ms)
+✔ Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload (5038.852135ms)
+✔ EVV · Strafpunkt mit Rotation auf P4, Rückkehr und Undo nach Reload (2739.719345ms)
+✔ Gegner · Strafpunkt mit Rotation auf P4, Rückkehr und Undo nach Reload (3589.469648ms)
+✔ Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechsel (3942.2534ms)
+✔ Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach Reload (3905.872015ms)
+✔ Gegner-Libero wird hinausgestellt und Neubenennung aus dem Spielbericht bleibt nach Reload erhalten (2134.53826ms)
+✔ Neubenennung ausgewechselter Starter beider Teams über Reload und Satzwechsel (9172.249464ms)
+✔ Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen (8836.40235ms)
+✔ Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo (9176.207548ms)
+✔ Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten (3101.836252ms)
+✔ Matchplan speichert Trainerziele über Reload und Backup-Import (2359.509207ms)
+✔ Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld (2400.813365ms)
+✔ Sechs Läufer, K2, Aufstellung und Auszeit verwenden dasselbe Feld (1930.454644ms)
+✔ Navigation bleibt auf Telefon, iPad-Größe und Desktop erreichbar (1911.241265ms)
+✔ Detail-Scouting läuft bei unbekannter Gegneraufstellung weiter (1063.595832ms)
+✔ Feldeditor: fünf Pfeile, Auswahl, Ganzpfeil, Griffe, Undo/Redo, Reload und Live-Sperre (2741.649791ms)
+✔ Feldeditor: Touch erzeugt einen Pfeil und verschiebt einen Spieler nach Bestätigung (1434.671728ms)
+✔ Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert Trainerziele (1679.805262ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 90521.638299

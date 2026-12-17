@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload
+ok 1 - Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload
+  ---
+  duration_ms: 2820.42281
+  type: 'test'
+  ...
+# Subtest: Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechsel
+ok 2 - Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechsel
+  ---
+  duration_ms: 2002.131526
+  type: 'test'
+  ...
+# Subtest: Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen
+ok 3 - Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen
+  ---
+  duration_ms: 8314.301931
+  type: 'test'
+  ...
+# Subtest: Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo
+ok 4 - Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo
+  ---
+  duration_ms: 6516.836233
+  type: 'test'
+  ...
+# Subtest: Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten
+ok 5 - Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten
+  ---
+  duration_ms: 1955.901846
+  type: 'test'
+  ...
+# Subtest: Matchplan speichert Trainerziele über Reload und Backup-Import
+ok 6 - Matchplan speichert Trainerziele über Reload und Backup-Import
+  ---
+  duration_ms: 1625.786477
+  type: 'test'
+  ...
+# Subtest: Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld
+ok 7 - Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld
+  ---
+  duration_ms: 2056.678904
+  type: 'test'
+  ...
+# Subtest: Sechs Läufer, K2, Aufstellung und Auszeit verwenden dasselbe Feld
+ok 8 - Sechs Läufer, K2, Aufstellung und Auszeit verwenden dasselbe Feld
+  ---
+  duration_ms: 2435.007444
+  type: 'test'
+  ...
+# Subtest: Navigation bleibt auf Telefon, iPad-Größe und Desktop erreichbar
+ok 9 - Navigation bleibt auf Telefon, iPad-Größe und Desktop erreichbar
+  ---
+  duration_ms: 1251.447449
+  type: 'test'
+  ...
+# Subtest: Detail-Scouting läuft bei unbekannter Gegneraufstellung weiter
+ok 10 - Detail-Scouting läuft bei unbekannter Gegneraufstellung weiter
+  ---
+  duration_ms: 861.458139
+  type: 'test'
+  ...
+# Subtest: Feldeditor: fünf Pfeile, Auswahl, Ganzpfeil, Griffe, Undo/Redo, Reload und Live-Sperre
+ok 11 - Feldeditor: fünf Pfeile, Auswahl, Ganzpfeil, Griffe, Undo/Redo, Reload und Live-Sperre
+  ---
+  duration_ms: 2106.710717
+  type: 'test'
+  ...
+# Subtest: Feldeditor: Touch erzeugt einen Pfeil und verschiebt einen Spieler nach Bestätigung
+ok 12 - Feldeditor: Touch erzeugt einen Pfeil und verschiebt einen Spieler nach Bestätigung
+  ---
+  duration_ms: 994.442664
+  type: 'test'
+  ...
+# Subtest: Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert Trainerziele
+ok 13 - Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert Trainerziele
+  ---
+  duration_ms: 1043.503498
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 35158.613697

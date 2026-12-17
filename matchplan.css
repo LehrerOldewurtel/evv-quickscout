@@ -1,0 +1,54 @@
+.matchplan-panel {
+  text-align: left;
+}
+.matchplan-live,
+.matchplan-scores,
+.matchplan-fields {
+  display: grid;
+  gap: .5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+.matchplan-live button {
+  display: grid;
+  gap: .15rem;
+  min-width: 0;
+  text-align: left;
+}
+.matchplan-live button span,
+.matchplan-panel p,
+.matchplan-panel td {
+  font-variant-numeric: tabular-nums;
+}
+.matchplan-panel tr:focus,
+.matchplan-panel section[tabindex]:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.matchplan-live button.matchplan-reached,
+.matchplan-panel .matchplan-reached {
+  color: #b7f4ce;
+  background: #194733;
+}
+.matchplan-live button.matchplan-below,
+.matchplan-panel .matchplan-below {
+  color: #ffd1d5;
+  background: #55262c;
+}
+.matchplan-scores p[class] {
+  border-radius: .5rem;
+  padding: .25rem .5rem;
+}
+.matchplan-form {
+  display: grid;
+  gap: .5rem;
+}
+.matchplan-form input:not([type="checkbox"]) { margin-top: .25rem; }
+.matchplan-form p { margin: 0; }
+.matchplan-check {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  min-height: 44px;
+}
+.matchplan-check input { width: 1.25rem; min-height: 0; }
+.matchplan-form-status:empty { display: none; }

@@ -1,0 +1,12 @@
+QuickScout 7.19.1-qs2-dev.6
+WebKitGTK MiniBrowser und WebDriver 2.54.3 (Debian 13, Xvfb, Browserfenster 768 px)
+SHA-256 app.js: b61d5d7a6ea5f9c0eecf32d43571aab321caa09cf88d7be7c3d6a25e760bfb53
+SHA-256 version.js: af75408631d452ecf43a18fa4cd78a5cdd3a30958ecea9d2ba7b86f1ef82c1cb
+
+PASS Spielstart per WebDriver-Klick nach Scrollen zum Startknopf.
+PASS Quick-EVV auf 1:0, Taktikboard mit zwölf Markern und Navigation Matchplan/Live.
+PASS Reload mit Spielstand 1:0 und aktivem Service Worker.
+PASS Gegner-Libero #91 auf P5 hinausgestellt und bisher unbekannte #57 sofort auf P5 neu benannt.
+PASS Reload erhält die Neubenennung. Undo stellt #91 wieder her und entfernt #57 aus dem Kader.
+
+Der Playwright-WebKit-Download blieb mit HTTP 403 gesperrt. Der unabhängige WebKitGTK-Lauf deckt die oben aufgeführten Abläufe ab. Vollständige Browserregression, Offline-Umschalten, Touch-Drag und physisches iPad wurden in diesem Lauf nicht geprüft.

@@ -1,0 +1,17 @@
+PASS EVV: 6 Rotationen, Libero-Kandidaten, Ersetzungen, Abstand, Undo, Reload
+PASS JS syntax
+PASS Set ending 25 / 15
+PASS Rotation sequence
+PASS Six unique positions for all rotations
+PASS Front P2 P3 P4 exactly
+PASS No setter or libero normal attack
+PASS Libero rejects front-row MB
+PASS Libero accepts back-row MB
+PASS Attack click checks allowed lane
+PASS A0 direct point
+PASS Two liberos both teams
+PASS App and service worker share the version file
+RESULT 12/12
+PASS Satzwechsel und vollständiges Fünf-Satz-Spiel: Archiv, Startsechs, LIVE-Schutz, Satzlimits und Tie-Break
+PASS V7.9.2 Rollen: freie Rollen, Doppelprüfung, Angriffsweg, Libero-MB
+PASS Spielerwechsel: Bedienpfad, Positions-/Rollenübernahme, Annahmeplan, Paarbindung, Kader und Limit

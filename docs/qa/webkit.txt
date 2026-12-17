@@ -1,0 +1,8 @@
+Entwicklungsstände: 7.19.1-qs2-dev.1, 7.19.1-qs2-dev.2 und 7.19.1-qs2-dev.3
+Browser: Playwright 1.66.0 WebKit, Debian 13
+Status: NICHT GETESTET
+Befehl: playwright install webkit
+Ergebnis: Download-URLs unter cdn.playwright.dev und playwright.download.prss.microsoft.com lieferten HTTP 403 (Domain forbidden).
+Ein vorinstallierter WebKit-Browser war in der Testumgebung nicht verfügbar.
+Physisches iPad Safari: NICHT GETESTET
+dev.3: WebKit 27.2 (webkit-2405) fehlte vor dem Start der Tests. Der erneute Download blieb mit HTTP 403 gesperrt. WebKitGTK war ebenfalls nicht installiert.

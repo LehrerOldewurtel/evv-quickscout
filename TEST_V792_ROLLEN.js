@@ -7,12 +7,13 @@ let st={lineup:names,roles:{johann:'Z',michael:'AA2',janik:'MB1',jonas:'D',maksy
 let values={};names.forEach((id,i)=>{values['xP'+i]={value:id};values['xR'+i]={value:st.roles[id]}});
 const ctx={ROLES:["Z","D","AA1","AA2","MB1","MB2"],st,roster,$:id=>values[id],byId:id=>roster.find(x=>x.id===id),toast:()=>{},esc:x=>x,ROT_NEXT:{5:6,6:1,1:2,2:3,3:4,4:5}};
 vm.createContext(ctx);
-vm.runInContext(['roleOf','roleOptions','lineupEditor','readLineupEditor','rotationSteps','courtPos','roleBaseRoute','attackRoutesFor','liberoEligible'].map(extract).join('\n'),ctx);
+vm.runInContext(['roleOf','roleOptions','lineupEditor','readLineupEditor','rotationSteps','rulePosition','courtPos','roleBaseRoute','attackRoutesFor','liberoReplacementEligible','redesignations','registeredLiberos','liberoEligible'].map(extract).join('\n'),ctx);
 assert.equal(ctx.roleOf('michael'),'AA2');assert.equal(ctx.roleBaseRoute('michael'),'IV');assert.equal(ctx.roleBaseRoute('jonas'),'II');
 assert.equal(ctx.readLineupEditor('x').roles.michael,'AA2');
 values.xR1.value='AA1';assert.equal(ctx.readLineupEditor('x'),null,'doppelte Rolle muss abgelehnt werden');values.xR1.value='AA2';
 values.xP1.value='johann';assert.equal(ctx.readLineupEditor('x'),null,'doppelter Spieler muss abgelehnt werden');values.xP1.value='michael';
 assert.equal(ctx.courtPos('johann'),1);
 st.liberoActive=true;st.liberoOnCourt='amar';st.liberoReplacedId='dirk';assert.equal(ctx.liberoEligible(),true,'MB2 hinten erlaubt');
-st.liberoReplacedId='michael';assert.equal(ctx.liberoEligible(),false,'AA darf nicht als MB gelten');
+st.liberoReplacedId='michael';assert.equal(ctx.liberoEligible(),false,'AA auf P2 darf nicht ersetzt werden');
+st.liberoReplacedId='maksym';assert.equal(ctx.liberoEligible(),true,'AA auf P5 darf ersetzt werden');
 console.log('PASS V7.9.2 Rollen: freie Rollen, Doppelprüfung, Angriffsweg, Libero-MB');

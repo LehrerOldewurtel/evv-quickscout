@@ -1,0 +1,100 @@
+.evv-court-board {
+  --evv-court-fill: #a45b37;
+  --evv-court-line: #fff3e7;
+  --evv-court-net: #17283e;
+  --evv-court-home: #1754ac;
+  --evv-court-away: #9c1938;
+  width: min(100%, 38rem);
+  margin-inline: auto;
+  color: inherit;
+}
+.evv-court-board svg {
+  display: block;
+  width: 100%;
+  max-height: 76vh;
+  user-select: none;
+  overflow: visible;
+}
+.evv-court-editor svg {
+  touch-action: none;
+}
+.evv-court-surface {
+  fill: var(--evv-court-fill);
+  stroke: var(--evv-court-line);
+  stroke-width: 4;
+}
+.evv-court-net, .evv-court-markings {
+  fill: none;
+  stroke: var(--evv-court-line);
+  stroke-width: 4;
+}
+.evv-court-net {
+  stroke: var(--evv-court-net);
+  stroke-width: 7;
+}
+.evv-player-hit { fill: transparent; }
+.evv-player-disc {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+}
+.evv-home-player .evv-player-disc { fill: var(--evv-court-home); }
+.evv-away-player .evv-player-disc { fill: var(--evv-court-away); }
+.evv-court-player text {
+  fill: #fff;
+  font: 800 24px system-ui, sans-serif;
+  pointer-events: none;
+}
+.evv-court-player .evv-jersey-small { font-size: 15px; }
+.evv-court-player .evv-libero-label {
+  font-size: 16px;
+  paint-order: stroke;
+  stroke: #17283e;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.evv-court-player[role=button], .evv-arrow[role=button], .evv-arrow-handle { cursor: pointer; }
+.evv-arrow { --evv-arrow-color: #fff; }
+.evv-arrow-ball { --evv-arrow-color: #fff; }
+.evv-arrow-set { --evv-arrow-color: #8de7ff; }
+.evv-arrow-attack { --evv-arrow-color: #fff058; }
+.evv-arrow-run { --evv-arrow-color: #efafff; }
+.evv-arrow-defense { --evv-arrow-color: #b3ffb3; }
+.evv-arrow-line {
+  fill: none;
+  stroke: var(--evv-arrow-color);
+  stroke-width: 4.5;
+  pointer-events: none;
+}
+.evv-court-board marker { fill: var(--evv-arrow-color); }
+.evv-arrow-preview .evv-arrow-line { stroke-dasharray: 9 6; }
+.evv-arrow-hit {
+  stroke: transparent;
+  stroke-width: 28;
+  pointer-events: stroke;
+}
+.evv-arrow-selected .evv-arrow-line, .evv-arrow:focus-visible .evv-arrow-line { stroke-width: 8; }
+.evv-arrow-handle {
+  stroke: #152238;
+  stroke-width: 3;
+  fill: #fff;
+}
+.evv-court-player:focus-visible .evv-player-disc { stroke: #ffeb62; stroke-width: 5; }
+.evv-court-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-bottom: .35rem;
+}
+.evv-court-tools button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.evv-court-tools button[aria-pressed=true] {
+  background: #254f83;
+  color: #fff;
+}
+.evv-court-instructions { margin: .25rem 0 .5rem; }
+
+@media (prefers-color-scheme: dark) {
+  .evv-court-board { --evv-court-fill: #7d452d; }
+}

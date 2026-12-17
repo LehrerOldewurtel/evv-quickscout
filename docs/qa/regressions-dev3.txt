@@ -1,0 +1,27 @@
+node TEST_LIBERO_ROTATION.js
+PASS EVV: 6 Rotationen, Libero-Kandidaten, Ersetzungen, Abstand, Undo, Reload
+node TEST_PAKET_1_2.js
+PASS JS syntax
+PASS Set ending 25 / 15
+PASS Rotation sequence
+PASS Six unique positions for all rotations
+PASS Front P2 P3 P4 exactly
+PASS No setter or libero normal attack
+PASS Libero rejects front-row MB
+PASS Libero accepts back-row MB
+PASS Attack click checks allowed lane
+PASS A0 direct point
+PASS Two liberos both teams
+PASS App and service worker share the version file
+RESULT 12/12
+node TEST_SATZWECHSEL.js
+PASS Satzwechsel und vollständiges Fünf-Satz-Spiel: Archiv, Startsechs, LIVE-Schutz, Satzlimits und Tie-Break
+node TEST_V792_ROLLEN.js
+PASS V7.9.2 Rollen: freie Rollen, Doppelprüfung, Angriffsweg, Libero-MB
+node TEST_WECHSEL_V791.js
+PASS Spielerwechsel: Bedienpfad, Positions-/Rollenübernahme, Annahmeplan, Paarbindung, Kader und Limit
+node tests/legacy-roundtrip.cjs
+PASS f6b316b 192 Spielstände mit Migration und Reload
+PASS 4aedd4e 168 Spielstände mit Migration und Reload
+PASS ed3f10a 168 Spielstände mit Migration und Reload
+PASS 72 EVV-Wechsel und Rückwechsel mit Undo und Reload

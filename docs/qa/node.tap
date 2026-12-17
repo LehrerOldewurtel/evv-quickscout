@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: Seed: sechs Läufer entsprechen P1 bis P6 des Zuspielers
+ok 1 - Seed: sechs Läufer entsprechen P1 bis P6 des Zuspielers
+  ---
+  duration_ms: 2.101183
+  type: 'test'
+  ...
+# Subtest: Seed: konservative Vor-Aufschlag-Koordinaten erfüllen die Reihenfolge
+ok 2 - Seed: konservative Vor-Aufschlag-Koordinaten erfüllen die Reihenfolge
+  ---
+  duration_ms: 0.805875
+  type: 'test'
+  ...
+# Subtest: Nur das annehmende Siegerteam rotiert, auch über R6/R1 und nach Undo
+ok 3 - Nur das annehmende Siegerteam rotiert, auch über R6/R1 und nach Undo
+  ---
+  duration_ms: 9.481852
+  type: 'test'
+  ...
+# Subtest: Rally und Zielmarkierung werden gemeinsam rückgängig gemacht
+ok 4 - Rally und Zielmarkierung werden gemeinsam rückgängig gemacht
+  ---
+  duration_ms: 1.542948
+  type: 'test'
+  ...
+# Subtest: Punktkorrektur erhält beide Rotationen, Aufschlag und Statistik
+ok 5 - Punktkorrektur erhält beide Rotationen, Aufschlag und Statistik
+  ---
+  duration_ms: 3.316643
+  type: 'test'
+  ...
+# Subtest: Rally-Undo überspringt keine später protokollierte Auszeit
+ok 6 - Rally-Undo überspringt keine später protokollierte Auszeit
+  ---
+  duration_ms: 3.449385
+  type: 'test'
+  ...
+# Subtest: Punktkorrektur kann einen Satzabschluss öffnen und wiederherstellen
+ok 7 - Punktkorrektur kann einen Satzabschluss öffnen und wiederherstellen
+  ---
+  duration_ms: 6.707798
+  type: 'test'
+  ...
+# Subtest: Reload migriert 7.19.0-Undo und hält Gegnernummern an der aktuellen Position
+ok 8 - Reload migriert 7.19.0-Undo und hält Gegnernummern an der aktuellen Position
+  ---
+  duration_ms: 4.912044
+  type: 'test'
+  ...
+# Subtest: Ungültiges Backup löscht weder laufenden Stand noch gespeicherte Daten
+ok 9 - Ungültiges Backup löscht weder laufenden Stand noch gespeicherte Daten
+  ---
+  duration_ms: 2.355513
+  type: 'test'
+  ...
+# Subtest: Nicht lesbarer lokaler Stand bleibt bis zum bestätigten Neustart erhalten
+ok 10 - Nicht lesbarer lokaler Stand bleibt bis zum bestätigten Neustart erhalten
+  ---
+  duration_ms: 2.606671
+  type: 'test'
+  ...
+# Subtest: Backup und Reload erhalten kompakte Undo-Einträge samt Punktkorrektur
+ok 11 - Backup und Reload erhalten kompakte Undo-Einträge samt Punktkorrektur
+  ---
+  duration_ms: 16.82751
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 224.747999

@@ -1,0 +1,148 @@
+TAP version 13
+# Subtest: Gegnerstatistik folgt der Spieler-ID über Nummernkorrektur, Reload und Undo
+ok 1 - Gegnerstatistik folgt der Spieler-ID über Nummernkorrektur, Reload und Undo
+  ---
+  duration_ms: 10143.808166
+  type: 'test'
+  ...
+# Subtest: Gegnerstatistik berücksichtigt gleichzeitigen Nummerntausch in Annahme und Zuspiel
+ok 2 - Gegnerstatistik berücksichtigt gleichzeitigen Nummerntausch in Annahme und Zuspiel
+  ---
+  duration_ms: 5028.740264
+  type: 'test'
+  ...
+# Subtest: Gegnerstatistik trennt Altaktionen und wertet nur gültige Annahmen
+ok 3 - Gegnerstatistik trennt Altaktionen und wertet nur gültige Annahmen
+  ---
+  duration_ms: 3002.066144
+  type: 'test'
+  ...
+# Subtest: Gegnerstatistik zählt Aufschlagfehler nach Strafpunkt und mehrere Angriffe je Rallye
+ok 4 - Gegnerstatistik zählt Aufschlagfehler nach Strafpunkt und mehrere Angriffe je Rallye
+  ---
+  duration_ms: 6117.77214
+  type: 'test'
+  ...
+# Subtest: Tastaturfokus bleibt nach einem EVV-Wechsel bei der Aufstellung
+ok 5 - Tastaturfokus bleibt nach einem EVV-Wechsel bei der Aufstellung
+  ---
+  duration_ms: 2670.692208
+  type: 'test'
+  ...
+# Subtest: Tastaturfokus bleibt nach einer Libero-Ersetzung bei der Live-Aktion
+ok 6 - Tastaturfokus bleibt nach einer Libero-Ersetzung bei der Live-Aktion
+  ---
+  duration_ms: 2405.301892
+  type: 'test'
+  ...
+# Subtest: Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload
+ok 7 - Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload
+  ---
+  duration_ms: 4930.623427
+  type: 'test'
+  ...
+# Subtest: EVV · Strafpunkt mit Rotation auf P4, Rückkehr und Undo nach Reload
+ok 8 - EVV · Strafpunkt mit Rotation auf P4, Rückkehr und Undo nach Reload
+  ---
+  duration_ms: 3605.609881
+  type: 'test'
+  ...
+# Subtest: Gegner · Strafpunkt mit Rotation auf P4, Rückkehr und Undo nach Reload
+ok 9 - Gegner · Strafpunkt mit Rotation auf P4, Rückkehr und Undo nach Reload
+  ---
+  duration_ms: 4782.118045
+  type: 'test'
+  ...
+# Subtest: Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechsel
+ok 10 - Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechsel
+  ---
+  duration_ms: 6306.508276
+  type: 'test'
+  ...
+# Subtest: Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach Reload
+ok 11 - Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach Reload
+  ---
+  duration_ms: 8068.694242
+  type: 'test'
+  ...
+# Subtest: Neubenennung ausgewechselter Starter beider Teams über Reload und Satzwechsel
+ok 12 - Neubenennung ausgewechselter Starter beider Teams über Reload und Satzwechsel
+  ---
+  duration_ms: 21889.017001
+  type: 'test'
+  ...
+# Subtest: Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen
+ok 13 - Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen
+  ---
+  duration_ms: 22533.538403
+  type: 'test'
+  ...
+# Subtest: Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo
+ok 14 - Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo
+  ---
+  duration_ms: 15961.579866
+  type: 'test'
+  ...
+# Subtest: Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten
+ok 15 - Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten
+  ---
+  duration_ms: 3707.698488
+  type: 'test'
+  ...
+# Subtest: Matchplan speichert Trainerziele über Reload und Backup-Import
+ok 16 - Matchplan speichert Trainerziele über Reload und Backup-Import
+  ---
+  duration_ms: 3442.152295
+  type: 'test'
+  ...
+# Subtest: Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld
+ok 17 - Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld
+  ---
+  duration_ms: 3595.180014
+  type: 'test'
+  ...
+# Subtest: Sechs Läufer, K2, Aufstellung und Auszeit verwenden dasselbe Feld
+ok 18 - Sechs Läufer, K2, Aufstellung und Auszeit verwenden dasselbe Feld
+  ---
+  duration_ms: 2880.325871
+  type: 'test'
+  ...
+# Subtest: Navigation bleibt auf Telefon, iPad-Größe und Desktop erreichbar
+ok 19 - Navigation bleibt auf Telefon, iPad-Größe und Desktop erreichbar
+  ---
+  duration_ms: 1624.551565
+  type: 'test'
+  ...
+# Subtest: Detail-Scouting läuft bei unbekannter Gegneraufstellung weiter
+ok 20 - Detail-Scouting läuft bei unbekannter Gegneraufstellung weiter
+  ---
+  duration_ms: 1104.727067
+  type: 'test'
+  ...
+# Subtest: Feldeditor: fünf Pfeile, Auswahl, Ganzpfeil, Griffe, Undo/Redo, Reload und Live-Sperre
+ok 21 - Feldeditor: fünf Pfeile, Auswahl, Ganzpfeil, Griffe, Undo/Redo, Reload und Live-Sperre
+  ---
+  duration_ms: 2329.448577
+  type: 'test'
+  ...
+# Subtest: Feldeditor: Touch erzeugt einen Pfeil und verschiebt einen Spieler nach Bestätigung
+ok 22 - Feldeditor: Touch erzeugt einen Pfeil und verschiebt einen Spieler nach Bestätigung
+  ---
+  duration_ms: 1131.66986
+  type: 'test'
+  ...
+# Subtest: Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert Trainerziele
+ok 23 - Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert Trainerziele
+  ---
+  duration_ms: 1154.061916
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 140551.533066

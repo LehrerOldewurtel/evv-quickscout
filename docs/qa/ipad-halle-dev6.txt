@@ -1,0 +1,14 @@
+QuickScout 7.19.1-qs2-dev.6, App-Commit a3002e7d176ee90eaedbefd8b96fe913505b113a
+ZIP SHA-256 f31aab934dd2743b48438182e8c94a820f35294a30eec211249f3b4177765d2c
+
+PASS WebKitGTK 2.54.3, MiniBrowser, WebDriver, 768 × 1024 CSS-Pixel.
+PASS Synthetischer Gegner Schmidt, Spielstart, Quick-Punkt und Punktkorrektur ohne zusätzlichen Rallye-Eintrag.
+PASS Satz 1 bei 25:1, Satz 2 bei 0:0, Reload und Inhalt der JSON-Exportsicherung mit Gegner und Satzarchiv.
+PASS Taktikboard, Wechsel zwischen Matchplan und Live, aktiver Service Worker.
+Der Startknopf lag vor dem Scrollen teilweise unter der festen Navigation.
+
+PASS ZIP-Inhalte geprüft und Download aus GitHub mit derselben SHA-256 verifiziert.
+PASS Entpacktes ZIP in Chromium bei 768 × 1024 mit Touch-Setup, Gegner Schmidt und Offline-Reload bei 1:0 über localhost.
+PASS Playwright-WebKit 1.66.0 auf GitHub Actions für App, Matchplan und Feldeditor. Im Feldeditor nutzt der WebKit-Lauf native Taps und simulierte Zeigerereignisse für den Touch-Drag.
+https://github.com/LehrerOldewurtel/evv-quickscout/actions/runs/50046940465
+Die Eingabe am physischen iPad, Speicherung in iPad-Dateien und Hallenpraxis stehen aus.
