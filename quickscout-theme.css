@@ -90,7 +90,11 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 #opponentAttackWatch ul { text-align: left; padding-inline-start: 1.5rem; }
 #opponentLineupCourt .tacticPlayer { touch-action: manipulation; transition: background-color .12s ease; }
 #opponentLineupCourt .tacticPlayer:active { transform: translate(-50%, -50%); }
+.courtOrient.courtBaseline { justify-content: center; }
 @media (min-width: 950px) and (orientation: landscape) {
+  #flow:has(.rallyTools) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(8rem, 14vw, 11rem); column-gap: .85rem; }
+  #flow:has(.rallyTools) > :not(.rallyTools) { grid-column: 1; }
+  #flow > .rallyTools { grid-area: 1 / 2 / span 4; grid-template-columns: 1fr; align-self: start; }
   .receptionGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; margin-block: .4rem; }
   .receptionGrid .row { grid-template-columns: minmax(7rem, 1fr) repeat(4, minmax(44px, 3.25rem)); margin: 0; }
 }
@@ -266,6 +270,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
   padding: 3px;
   font-size: clamp(.62rem, 1.6vw, .84rem);
 }
+.gameDock button:active { transform: none; }
 .gameDock .tabs button { display: grid; justify-items: center; align-content: center; gap: 2px; }
 .gameDock .tabs button svg { width: 16px; height: 16px; color: #b6d4fb; }
 .gameDock .tabs button.active svg { color: #fff; }
