@@ -1,12 +1,16 @@
-# EVV QuickScout dev.9 für die Halle
+# EVV QuickScout dev.9.1 für die Halle
 
 ## Am iPad über den Raspberry Pi öffnen
 
-1. Entpacke das dev.9-ZIP auf dem Pi in einen eigenen Ordner. Öffne dort ein Terminal. `index.html` muss in diesem Ordner liegen.
+1. Entpacke das dev.9.1-ZIP auf dem Pi in einen eigenen Ordner. Öffne dort ein Terminal. `index.html` muss in diesem Ordner liegen.
 2. Starte `python3 -m http.server 8789 --bind 0.0.0.0`. Mit `hostname -I` siehst du die lokale IP des Pi.
-3. Öffne am iPad im selben WLAN `http://<IP-des-Pi>:8789/`. Im Spielkopf steht **V7.19.1-qs2-dev.9**. Lass den Pi während der Erfassung laufen. Eine HTTPS-Adresse ermöglicht den Offline-Start per Service Worker.
+3. Öffne am iPad im selben WLAN `http://<IP-des-Pi>:8789/`. Im Spielkopf steht **V7.19.1-qs2-dev.9.1**. Lass den Pi während der Erfassung laufen. Eine HTTPS-Adresse ermöglicht den Offline-Start per Service Worker.
 
 ## Satz 2 gegen Schmidt eingeben
+
+Der Direktlink öffnet auf demselben iPad einen eigenen Spielstand für TUS Schmidt. Im Hauptlink ist das bisherige Spiel weiterhin erreichbar. Im Direktlink führt **Mehr → Bisheriges Spiel** dorthin zurück. [TUS Schmidt · Satz 2 vorbereiten](https://lehreroldewurtel.github.io/evv-quickscout/spiel.html?spiel=tus-schmidt&gegner=TUS%20Schmidt&satz=2)
+
+Der Einstieg in Satz 2 funktioniert auch bei 0:0 mit offenem ersten Satz. Trage ein bekanntes Endergebnis von Satz 1 im Bereich **Satz 1 · nur Ergebnis** ein, wenn du es in der Satzwertung brauchst. Den vollständigen ersten Satz übernimmst du über **Mehr → Import** mit deinem Schmidt-Export.
 
 1. Wenn du Satz 1 bereits erfasst hast, exportiere den Spielstand vom bisherigen iPad-Browser über **Mehr → Export**. Öffne diese JSON-Datei in dev.9 über **Mehr → Import**.
 2. Tippe am Satzende auf **Nächsten Satz vorbereiten**. Die Startsechs aus Satz 1 ist der Vorschlag. Stelle Spieler und Rotation ein und wähle den ersten Aufschlag. Bei R2 zeigen die Plätze am Feld direkt die gewählte Rotation. In der Vorschau stehen Aufschläger und P1 der eröffnenden Mannschaft sowie P2 der annehmenden Mannschaft.
