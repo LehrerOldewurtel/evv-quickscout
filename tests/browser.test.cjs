@@ -99,6 +99,8 @@ test('Gegnerboard hält Setup-Hinweise und Skizzen von der aktuellen Aufstellung
   const lineupPlayer = page.locator('[data-opp-player="2"]');
   assert.match(await lineupPlayer.innerText(), /#42.*P2 · Z/s);
   assert.equal(await lineupPlayer.evaluate(el => el.style.left), '77%');
+  await press('[data-opp-player="2"]');
+  assert.equal(await page.locator('#oppPlayerNumber').inputValue(), '42');
 });
 
 test('Gegnerangriff speichert ausgewählte Spieler-ID und Regelposition', async t => {
