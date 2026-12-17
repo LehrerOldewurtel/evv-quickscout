@@ -7,7 +7,8 @@ Die geprüfte dev.5-Basis `ff69747` ist unter `backup/quickscout-2.0-dev5` gesic
 - Der Libero-Dialog erfasst Hinausstellung bis Satzende und sofortige Ersetzung für beide Teams. Eine bestätigte Neubenennung des einzigen für das Match berechtigten Liberos gilt bis Matchende. [Regeln und offene Sonderfälle](LIBERO_ROTATION_PRUEFUNG.md)
 - Die Gegnerbank kann einen bisher unbekannten Ersatzspieler aus dem Spielbericht direkt bei der Neubenennung aufnehmen. Eindeutige Trikotnummer, Spieler-ID und Entscheidung werden gemeinsam gespeichert. Undo stellt die vorherige Besetzung wieder her.
 - 59 Node-Tests, 24 Chromium-Tests und fünf Prüfscripts bestanden. Der Wiederholungslauf prüfte 528 historische Spielstände und 72 Wechselabläufe mit Undo. [Node](qa/node-dev6.tap) · [Chromium](qa/chromium-dev6.txt) · [Migration und Wechsel](qa/regressions-dev6.txt)
-- Der WebKitGTK-Kurztest bestand einschließlich Hinausstellung, direkter Neubenennung aus dem Spielbericht, Reload und Undo. Die vollständige WebKit-Suite und die Abnahme auf einem physischen iPad bleiben offen. [WebKitGTK-Protokoll](qa/webkit-dev6.txt)
+- Der WebKitGTK-Kurztest bestand einschließlich Hinausstellung, direkter Neubenennung aus dem Spielbericht, Reload und Undo. Anschließend bestanden App, Matchplan und Feldeditor in Playwright-WebKit auf GitHub Actions. Der Feldeditor nutzt für den Touch-Drag in WebKit simulierte Zeigerereignisse. [WebKitGTK-Protokoll](qa/webkit-dev6.txt) · [Playwright-WebKit](https://github.com/LehrerOldewurtel/evv-quickscout/actions/runs/50046940465)
+- Das iPad-Testpaket enthält den geprüften App-Stand `a3002e7`. Der Hallenablauf wurde mit „Schmidt“ als synthetischem Gegner geprüft. Die Abnahme auf dem physischen iPad und in der Halle steht aus. [Anleitung und Paket](IPAD_HALLENTEST.md) · [Prüfprotokoll](qa/ipad-halle-dev6.txt)
 
 ## Entwicklungsstand 7.19.1-qs2-dev.5
 
