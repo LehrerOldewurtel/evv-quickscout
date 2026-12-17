@@ -23,7 +23,7 @@ jobs:
           QUICKSCOUT_BROWSER: webkit
         run: |
           set -o pipefail
-          node --test --test-reporter=tap tests/browser.test.cjs tests/matchplan-browser.test.cjs tests/court-board.browser.cjs tests/ipad-live-ux.test.cjs tests/hall-acceptance.browser.cjs | tee webkit.tap
+          node --test --test-reporter=tap tests/browser.test.cjs tests/matchplan-browser.test.cjs tests/court-board.browser.cjs tests/ipad-live-ux.test.cjs tests/hall-acceptance.browser.cjs tests/schmidt-entry.browser.cjs | tee webkit.tap
       - name: Upload the WebKit test report
         if: always()
         uses: actions/upload-artifact@v4
