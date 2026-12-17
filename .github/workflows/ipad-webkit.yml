@@ -1,0 +1,24 @@
+name: QuickScout WebKit
+on:
+  push:
+    branches: [qa/quickscout-dev6-webkit]
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix "${{ runner.temp }}/quickscout-tests" --ignore-scripts playwright@1.66.0
+      - run: '"${{ runner.temp }}/quickscout-tests/node_modules/.bin/playwright" install --with-deps webkit'
+      - name: Run QuickScout app and Matchplan suites in WebKit
+        env:
+          NODE_PATH: ${{ runner.temp }}/quickscout-tests/node_modules
+          QUICKSCOUT_BROWSER: webkit
+        run: node --test --test-reporter=tap tests/browser.test.cjs tests/matchplan-browser.test.cjs
