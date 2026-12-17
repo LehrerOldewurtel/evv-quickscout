@@ -1,0 +1,27 @@
+{
+  "version": "7.19.1-qs2-dev.8",
+  "productCommit": "f184a3356cb65fe2ef258d0f07467e021e10d89f",
+  "node": {
+    "tests": 63,
+    "pass": 63,
+    "fail": 0,
+    "skipped": 0
+  },
+  "chromium": {
+    "tests": 31,
+    "pass": 31,
+    "fail": 0,
+    "skipped": 0
+  },
+  "playwrightWebKit": {
+    "tests": 31,
+    "pass": 31,
+    "fail": 0,
+    "skipped": 0,
+    "qaCommit": "69dc15e70c8c17ab98a22ff210452e3579b2b4f2",
+    "run": "https://github.com/LehrerOldewurtel/evv-quickscout/actions/runs/50157477968"
+  },
+  "historicalSavesReloaded": 528,
+  "substitutionReturnUndoSequences": 72,
+  "physicalIpad": "not-tested"
+}

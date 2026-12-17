@@ -1,6 +1,22 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
-Geprüfter Entwicklungsstand ist `7.19.1-qs2-dev.6` im [Draft-PR #6](https://github.com/LehrerOldewurtel/evv-quickscout/pull/6). Die ursprüngliche App-Basis ist `7.19.0-k1-auto-mb` (`f6b316b`). Die Entwicklungsstände `4aedd4e` und `ed3f10a` sind auf `backup/quickscout-2.0-dev1` und `backup/quickscout-2.0-dev2` gesichert. `37ef140`, `17659a6` und `ff69747` liegen auf `backup/quickscout-2.0-dev3` bis `backup/quickscout-2.0-dev5`. Die Tabelle enthält die Anforderungen aus dem [Masterprompt](MASTERPROMPT.md). `FAIL` bedeutet, dass mindestens ein verpflichtender Teil offen ist. `PASS` bezeichnet die aufgeführten geprüften Abläufe.
+## Aktueller iPad-Kandidat dev.8
+
+App-Version `7.19.1-qs2-dev.8`, Produktstand `f184a33`. Der [Entwicklungs-PR](https://github.com/LehrerOldewurtel/evv-quickscout/pull/7) und das [iPad-Paket für den Raspberry Pi](https://github.com/LehrerOldewurtel/evv-quickscout/blob/fa5d40d/delivery/START-IPAD.md) enthalten dieselben App-Dateien.
+
+| Prüfpunkt | Ergebnis |
+|---|---|
+| EVV-Trikotnummern | **PASS.** Bearbeiten vor und im Spiel, Tausch zweier Nummern in einem Speichervorgang, Dublettenprüfung, erstmalige Nummer für Reinhold, Spielerbezug über JSON-Import und Offline-Reload. [Browsertest](tests/browser.test.cjs) und [Nummerndialog](docs/qa/screenshots/dev8-trikotnummern.png). |
+| Läufer und Rotation | **PASS.** Bei freiem Start in R4 mit Zuspieler auf P3 zeigt der nächste eigene Sideout R5 und P2. Analyse und Druck verwenden die beim Ballwechsel gespeicherte Regelposition. [Browsertest](tests/browser.test.cjs). |
+| Taktikboard | **PASS.** EVV-Vornamen und erfasste Gegnerrollen stehen an den Nummern. Die Rollen folgen den Spielern bei Rotation sowie Wechsel und Rückwechsel. [Taktikansicht mit Testdaten](docs/qa/screenshots/dev8-taktik.png). |
+| Matchplan und K3 | **PASS.** Der Live-Hinweis zeigt dokumentierte Angriffspunkte und Versuche von Spielern der aktuellen Gegner-Sechs. Die Rotationsstichprobe ist satzbezogen. Ein direkter gegnerischer Abwehrfehler nach EVV-Gegenangriff zählt für K3. [Analyseprüfungen](tests/scouting-analysis.test.js) und [iPad-Live-Prüfung](tests/ipad-live-ux.test.cjs). |
+| Physisches iPad und Halleneinsatz | **NICHT GETESTET** für dev.8. Die dokumentierten Gerätelayouts wurden im Browser bei 1280 × 740 und 768 × 1024 geprüft. |
+
+63 Node-Tests, 31 Chromium-Tests und 31 Playwright-WebKit-Tests bestanden. Die fünf Prüfscripte im Projektstamm, die Übernahme von 528 früheren Spielständen und 72 Wechselabläufe mit Rückwechsel, Undo und Reload bestanden ebenfalls. [Prüfergebnisse](docs/qa/dev8-checks.json) · [WebKit-Lauf](https://github.com/LehrerOldewurtel/evv-quickscout/actions/runs/50157477968)
+
+## Frühere Abnahme für dev.6
+
+Der Entwicklungsstand `7.19.1-qs2-dev.6` wurde über [PR #6](https://github.com/LehrerOldewurtel/evv-quickscout/pull/6) veröffentlicht. Die ursprüngliche App-Basis ist `7.19.0-k1-auto-mb` (`f6b316b`). Die Entwicklungsstände `4aedd4e` und `ed3f10a` sind auf `backup/quickscout-2.0-dev1` und `backup/quickscout-2.0-dev2` gesichert. `37ef140`, `17659a6` und `ff69747` liegen auf `backup/quickscout-2.0-dev3` bis `backup/quickscout-2.0-dev5`. Die Tabelle enthält die Anforderungen aus dem [Masterprompt](MASTERPROMPT.md). `FAIL` bedeutet, dass mindestens ein verpflichtender Teil offen ist. `PASS` bezeichnet die aufgeführten geprüften Abläufe.
 
 | Anforderung | Status im Entwicklungszweig | Nachweis oder offene Abnahme |
 |---|---|---|

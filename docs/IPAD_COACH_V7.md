@@ -2,7 +2,7 @@
 
 ## Trikotnummern und Aufstellung
 
-Öffne **Spiel einrichten → EVV-Trikotnummern** oder während des Spiels **Aufstellung → EVV-Trikotnummern**. Du kannst im Aufstellungsfeld auch direkt einen blauen Spieler antippen. Gib Korrekturen gemeinsam ein und tippe auf **Speichern**. Für einen Tausch von #6 und #16 ändere beide Felder vor dem Speichern. Ein leeres Feld kennzeichnet eine offene Nummer. Annahmen, Angriffe und Wechsel bleiben dem Spieler zugeordnet. Die Nummern stehen danach auch beim nächsten Spiel zur Verfügung.
+Öffne **Spiel einrichten → EVV-Trikotnummern** oder während des Spiels **Aufstellung → EVV-Trikotnummern**. Dort erreichst du alle 15 Kaderspieler einschließlich Libero und Bank. Gib Korrekturen gemeinsam ein und tippe auf **Speichern**. Für einen Tausch von #6 und #16 ändere beide Felder vor dem Speichern. Ein leeres Feld kennzeichnet eine offene Nummer. Annahmen, Angriffe und Wechsel bleiben dem Spieler zugeordnet. Die Nummern stehen danach auch beim nächsten Spiel zur Verfügung.
 
 **R1–R6** zählt die EVV-Rotationen ausgehend von der eingestellten Startrotation. **Läufer I–VI** gibt die Regelposition des Zuspielers an. Startet der Zuspieler bei R4 auf P1, steht er nach dem nächsten EVV-Sideout bei R5 auf P6. Die App zeigt für diese beiden Ballwechsel Läufer I und Läufer VI. In der Rotationsstatistik bedeutet „Offen“, dass die Zuspielerposition bei diesen Ballwechseln nicht aufgezeichnet wurde.
 
