@@ -42,6 +42,12 @@ Der Libero-Dialog bietet für beide Teams eine Neubenennung an, wenn der einzige
 
 Zur Auswahl stehen erfasste Feldspieler mit bekannter Trikotnummer, die derzeit auf der Bank sind. Die erfassende Person bestätigt den Eintrag im Spielbericht und die Meldung bei der Spielleitung. Die Neubenennung wird mit Spieler-ID und Trikotnummer protokolliert. Der neue Libero bleibt bis zum Spielende für reguläre Wechsel und die Startsechs gesperrt. Wiederholte Neubenennungen, Undo, Reload und Satzwechsel werden unterstützt. Frühere Wechselpaare, Satzrollen und Wechselzähler bleiben erhalten.
 
-Die Gegnerbank besteht aus bereits erfassten Spielern. Die App hat noch keinen eigenen Dialog zur Erfassung eines bislang unbekannten Ersatzspielers aus dem Spielbericht. Eine satzweise Hinausstellung braucht einen eigenen Ablauf nach FIVB 19.5 und 21.3.2.1. Die Meldung in der App bezieht sich auf einen dauerhaften Ausfall.
+Ein bislang unbekannter Ersatzspieler der Gegnerbank kann direkt im Dialog zur Neubenennung erfasst werden. Die App verlangt eine bekannte, eindeutige Trikotnummer aus dem Spielbericht und die Bestätigung der Meldung. Sie vergibt eine stabile Spieler-ID. Undo nimmt bei dieser Aktion auch die neu erfasste Kaderzeile zurück.
+
+## Hinausstellung bis Satzende
+
+Der Libero-Dialog führt die Hinausstellung getrennt von der Spielunfähigkeit. Bei einem Libero auf der Bank bleibt das Feld unverändert. Ist der Libero auf dem Feld, kehrt der Ersetzungspartner sofort zurück oder ein verfügbarer zweiter Libero übernimmt dieselbe Position. Die Hinausstellung ändert weder Spielstand noch Aufschlagrecht oder regulären Wechselzähler. Die Satzsperre endet mit dem Satz und ist im Ereignisprotokoll nachvollziehbar.
+
+Beim einzigen noch für das Match berechtigten Libero erlaubt der Dialog eine bestätigte Neubenennung. Diese sperrt den ersetzten Libero bis Matchende. Eine direkte Übernahme ist möglich, wenn die Position zulässig ist. Nach einer bereits protokollierten Rückkehr des Feldspielers gilt für den späteren Eintritt der reguläre Ballwechselabstand. Die Sonderkonstellation zweier lediglich satzweise hinausgestellter Liberos bleibt für die fachliche Abnahme offen. [FIVB 2025–2028, Regeln 19.3.2, 19.4, 19.5 und 21.3.2.1](https://github.com/jarkko/beach-volleyball-rules-fi/blob/22d6b8c53b9ce9e2edbb46535b56e26197f2c004/documents/english/FIVB-Volleyball_Rules2025_2028-EN-v05.pdf) · [FIVB-Casebook, Fall 5.4](https://github.com/jarkko/beach-volleyball-rules-fi/blob/22d6b8c53b9ce9e2edbb46535b56e26197f2c004/documents/english/RulesOfTheGameVolleyball-Casebook_2024.pdf)
 
 [Dialog zur Neubenennung](qa/screenshots/libero-neubenennung.png) · [Browserprüfung für beide Mannschaften](../tests/browser.test.cjs)

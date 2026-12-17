@@ -1,0 +1,364 @@
+TAP version 13
+# Subtest: Feldzeichnung übernimmt Koordinaten, erlaubte Pfeiltypen und sichere Spieler-Keys
+ok 1 - Feldzeichnung übernimmt Koordinaten, erlaubte Pfeiltypen und sichere Spieler-Keys
+  ---
+  duration_ms: 6.644045
+  type: 'test'
+  ...
+# Subtest: Pfeilgrenze und Mindestlänge beim Einlesen
+ok 2 - Pfeilgrenze und Mindestlänge beim Einlesen
+  ---
+  duration_ms: 0.830417
+  type: 'test'
+  ...
+# Subtest: Seed: sechs Läufer entsprechen P1 bis P6 des Zuspielers
+ok 3 - Seed: sechs Läufer entsprechen P1 bis P6 des Zuspielers
+  ---
+  duration_ms: 1.484014
+  type: 'test'
+  ...
+# Subtest: Seed: konservative Vor-Aufschlag-Koordinaten erfüllen die Reihenfolge
+ok 4 - Seed: konservative Vor-Aufschlag-Koordinaten erfüllen die Reihenfolge
+  ---
+  duration_ms: 8.769095
+  type: 'test'
+  ...
+# Subtest: LAEUFER_I: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 5 - LAEUFER_I: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 17.468455
+  type: 'test'
+  ...
+# Subtest: LAEUFER_II: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 6 - LAEUFER_II: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.619228
+  type: 'test'
+  ...
+# Subtest: LAEUFER_III: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 7 - LAEUFER_III: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 3.352969
+  type: 'test'
+  ...
+# Subtest: LAEUFER_IV: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 8 - LAEUFER_IV: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.72652
+  type: 'test'
+  ...
+# Subtest: LAEUFER_V: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 9 - LAEUFER_V: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 0.622844
+  type: 'test'
+  ...
+# Subtest: LAEUFER_VI: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+ok 10 - LAEUFER_VI: drei Annahmespieler, legale Ordnung und separater Zuspielweg
+  ---
+  duration_ms: 1.457154
+  type: 'test'
+  ...
+# Subtest: Overlap erkennt Vorder-/Hinter- und Links-/Rechtsfehler sowie ungültige Koordinaten
+ok 11 - Overlap erkennt Vorder-/Hinter- und Links-/Rechtsfehler sowie ungültige Koordinaten
+  ---
+  duration_ms: 1.750109
+  type: 'test'
+  ...
+# Subtest: Freie Satzrollen bleiben in legaler Ordnung und mit eigenständigen Zielpositionen
+ok 12 - Freie Satzrollen bleiben in legaler Ordnung und mit eigenständigen Zielpositionen
+  ---
+  duration_ms: 0.405345
+  type: 'test'
+  ...
+# Subtest: K2: vier Trainerstaffelungen mit Seed-Blockzuordnungen und unabhängigen Koordinaten
+ok 13 - K2: vier Trainerstaffelungen mit Seed-Blockzuordnungen und unabhängigen Koordinaten
+  ---
+  duration_ms: 6.39505
+  type: 'test'
+  ...
+# Subtest: EVV: Nur bei Spielunfähigkeit sofort L2 für denselben Partner, Undo nach Reload
+ok 14 - EVV: Nur bei Spielunfähigkeit sofort L2 für denselben Partner, Undo nach Reload
+  ---
+  duration_ms: 25.8709
+  type: 'test'
+  ...
+# Subtest: Gegner: beide Liberos fallen nacheinander aus, Undo stellt nur den letzten wieder her
+ok 15 - Gegner: beide Liberos fallen nacheinander aus, Undo stellt nur den letzten wieder her
+  ---
+  duration_ms: 10.803578
+  type: 'test'
+  ...
+# Subtest: Feldspieler sofort zurück, Ausfall bleibt für beide Teams über Satzwechsel und Reload erhalten
+ok 16 - Feldspieler sofort zurück, Ausfall bleibt für beide Teams über Satzwechsel und Reload erhalten
+  ---
+  duration_ms: 40.549794
+  type: 'test'
+  ...
+# Subtest: Hinausstellung: sofortiger Ersatz, Undo nach Reload und erneute Berechtigung im Folgesatz
+ok 17 - Hinausstellung: sofortiger Ersatz, Undo nach Reload und erneute Berechtigung im Folgesatz
+  ---
+  duration_ms: 17.892023
+  type: 'test'
+  ...
+# Subtest: Gegnerbank: Satzsperre verhindert Meldeänderung bei 0:0 und lässt sich rückgängig machen
+ok 18 - Gegnerbank: Satzsperre verhindert Meldeänderung bei 0:0 und lässt sich rückgängig machen
+  ---
+  duration_ms: 14.241618
+  type: 'test'
+  ...
+# Subtest: Beschädigte Hinausstellung kann beim Laden keinen anderen Libero entsperren
+ok 19 - Beschädigte Hinausstellung kann beim Laden keinen anderen Libero entsperren
+  ---
+  duration_ms: 4.652559
+  type: 'test'
+  ...
+# Subtest: EVV: L2 nach Spielunfähigkeit, Strafpunkt auf P4, Rückkehr und dreifaches Undo
+ok 20 - EVV: L2 nach Spielunfähigkeit, Strafpunkt auf P4, Rückkehr und dreifaches Undo
+  ---
+  duration_ms: 19.21591
+  type: 'test'
+  ...
+# Subtest: Gegner: L2 nach Spielunfähigkeit, Strafpunkt auf P4, Rückkehr und dreifaches Undo
+ok 21 - Gegner: L2 nach Spielunfähigkeit, Strafpunkt auf P4, Rückkehr und dreifaches Undo
+  ---
+  duration_ms: 43.904638
+  type: 'test'
+  ...
+# Subtest: Strafpunkt erfüllt die Wartezeit beider Teams und Undo stellt sie wieder her
+ok 22 - Strafpunkt erfüllt die Wartezeit beider Teams und Undo stellt sie wieder her
+  ---
+  duration_ms: 18.906022
+  type: 'test'
+  ...
+# Subtest: Neubenennung nach Bank-Ausfall, akute Übernahme und wiederholtes Undo
+ok 23 - Neubenennung nach Bank-Ausfall, akute Übernahme und wiederholtes Undo
+  ---
+  duration_ms: 13.942634
+  type: 'test'
+  ...
+# Subtest: Reine Neubenennung erzeugt keinen Eintritt und erfüllt den Abstand nach der Rückkehr nicht
+ok 24 - Reine Neubenennung erzeugt keinen Eintritt und erfüllt den Abstand nach der Rückkehr nicht
+  ---
+  duration_ms: 12.440165
+  type: 'test'
+  ...
+# Subtest: Nur das annehmende Siegerteam rotiert, auch über R6/R1 und nach Undo
+ok 25 - Nur das annehmende Siegerteam rotiert, auch über R6/R1 und nach Undo
+  ---
+  duration_ms: 54.791693
+  type: 'test'
+  ...
+# Subtest: Rally und Zielmarkierung werden gemeinsam rückgängig gemacht
+ok 26 - Rally und Zielmarkierung werden gemeinsam rückgängig gemacht
+  ---
+  duration_ms: 6.141218
+  type: 'test'
+  ...
+# Subtest: Punktkorrektur erhält beide Rotationen, Aufschlag und Statistik
+ok 27 - Punktkorrektur erhält beide Rotationen, Aufschlag und Statistik
+  ---
+  duration_ms: 3.377523
+  type: 'test'
+  ...
+# Subtest: Rally-Undo überspringt keine später protokollierte Auszeit
+ok 28 - Rally-Undo überspringt keine später protokollierte Auszeit
+  ---
+  duration_ms: 9.170085
+  type: 'test'
+  ...
+# Subtest: Punktkorrektur kann einen Satzabschluss öffnen und wiederherstellen
+ok 29 - Punktkorrektur kann einen Satzabschluss öffnen und wiederherstellen
+  ---
+  duration_ms: 18.80924
+  type: 'test'
+  ...
+# Subtest: Reload migriert 7.19.0-Undo und hält Gegnernummern an der aktuellen Position
+ok 30 - Reload migriert 7.19.0-Undo und hält Gegnernummern an der aktuellen Position
+  ---
+  duration_ms: 9.94219
+  type: 'test'
+  ...
+# Subtest: Ungültiges Backup löscht weder laufenden Stand noch gespeicherte Daten
+ok 31 - Ungültiges Backup löscht weder laufenden Stand noch gespeicherte Daten
+  ---
+  duration_ms: 6.729843
+  type: 'test'
+  ...
+# Subtest: Nicht lesbarer lokaler Stand bleibt bis zum bestätigten Neustart erhalten
+ok 32 - Nicht lesbarer lokaler Stand bleibt bis zum bestätigten Neustart erhalten
+  ---
+  duration_ms: 6.26311
+  type: 'test'
+  ...
+# Subtest: Backup und Reload erhalten kompakte Undo-Einträge samt Punktkorrektur
+ok 33 - Backup und Reload erhalten kompakte Undo-Einträge samt Punktkorrektur
+  ---
+  duration_ms: 27.674022
+  type: 'test'
+  ...
+# Subtest: Strafpunkt bei eigenem Aufschlag entscheidet den Satz und lässt sich nach Reload zurücknehmen
+ok 34 - Strafpunkt bei eigenem Aufschlag entscheidet den Satz und lässt sich nach Reload zurücknehmen
+  ---
+  duration_ms: 14.311775
+  type: 'test'
+  ...
+# Subtest: Teamformat speichert beide Aufstellungen genau einmal und schützt vor widersprüchlichen Importen
+ok 35 - Teamformat speichert beide Aufstellungen genau einmal und schützt vor widersprüchlichen Importen
+  ---
+  duration_ms: 9.40962
+  type: 'test'
+  ...
+# Subtest: Punktestand-Pacer interpoliert, hält den letzten Stützpunkt und zeigt die Abweichung
+ok 36 - Punktestand-Pacer interpoliert, hält den letzten Stützpunkt und zeigt die Abweichung
+  ---
+  duration_ms: 3.55334
+  type: 'test'
+  ...
+# Subtest: Punktestand-Pacer passt den fünften Satz an und setzt den Vergleich in der Verlängerung aus
+ok 37 - Punktestand-Pacer passt den fünften Satz an und setzt den Vergleich in der Verlängerung aus
+  ---
+  duration_ms: 0.401395
+  type: 'test'
+  ...
+# Subtest: Zielkurve übernimmt gültige Eingaben und verwirft widersprüchliche Daten
+ok 38 - Zielkurve übernimmt gültige Eingaben und verwirft widersprüchliche Daten
+  ---
+  duration_ms: 0.69678
+  type: 'test'
+  ...
+# Subtest: Startphasen-Ziel verwendet den ersten beobachteten Zwischenstand und den archivierten ersten Satz
+ok 39 - Startphasen-Ziel verwendet den ersten beobachteten Zwischenstand und den archivierten ersten Satz
+  ---
+  duration_ms: 0.710075
+  type: 'test'
+  ...
+# Subtest: Mitte-Soll bezieht sich auf dokumentierte Chancen und bewertet kleine Stichproben neutral
+ok 40 - Mitte-Soll bezieht sich auf dokumentierte Chancen und bewertet kleine Stichproben neutral
+  ---
+  duration_ms: 0.396764
+  type: 'test'
+  ...
+# Subtest: Rotationsampel nimmt belegte Rallyes derselben Rotation und unterscheidet K1 und K2
+ok 41 - Rotationsampel nimmt belegte Rallyes derselben Rotation und unterscheidet K1 und K2
+  ---
+  duration_ms: 0.309993
+  type: 'test'
+  ...
+# Subtest: Unbekannter Gegner übernimmt beim akuten Ausfall des einzigen Liberos dessen Position
+ok 42 - Unbekannter Gegner übernimmt beim akuten Ausfall des einzigen Liberos dessen Position
+  ---
+  duration_ms: 43.195396
+  type: 'test'
+  ...
+# Subtest: Unbekannter Ersatz nach Bankausfall wird ohne Feldeintritt benannt
+ok 43 - Unbekannter Ersatz nach Bankausfall wird ohne Feldeintritt benannt
+  ---
+  duration_ms: 9.026386
+  type: 'test'
+  ...
+# Subtest: Nur das erste Zuspiel nach einer Annahme zählt zur Qualität der Annahme
+ok 44 - Nur das erste Zuspiel nach einer Annahme zählt zur Qualität der Annahme
+  ---
+  duration_ms: 50.320244
+  type: 'test'
+  ...
+# Subtest: Dankeball: organisierter Erstangriff, direkter Punkt und späterer Gewinn haben getrennte Zähler
+ok 45 - Dankeball: organisierter Erstangriff, direkter Punkt und späterer Gewinn haben getrennte Zähler
+  ---
+  duration_ms: 2.309778
+  type: 'test'
+  ...
+# Subtest: Altdaten und unvollständige Ketten erfinden weder Spieler noch Angriffsversuche
+ok 46 - Altdaten und unvollständige Ketten erfinden weder Spieler noch Angriffsversuche
+  ---
+  duration_ms: 0.515529
+  type: 'test'
+  ...
+# Subtest: 7.19.0 erhält Libero, Wechselpaar und Undo bei Migration und erneutem Laden
+ok 47 - 7.19.0 erhält Libero, Wechselpaar und Undo bei Migration und erneutem Laden
+  ---
+  duration_ms: 83.613784
+  type: 'test'
+  ...
+# Subtest: dev.1 erhält Libero, Wechselpaar und Undo bei Migration und erneutem Laden
+ok 48 - dev.1 erhält Libero, Wechselpaar und Undo bei Migration und erneutem Laden
+  ---
+  duration_ms: 15.07087
+  type: 'test'
+  ...
+# Subtest: dev.2-Import erhält beide Wechselhistorien, Gegner-Libero und Undo über Reload
+ok 49 - dev.2-Import erhält beide Wechselhistorien, Gegner-Libero und Undo über Reload
+  ---
+  duration_ms: 59.238668
+  type: 'test'
+  ...
+# Subtest: Beschädigte Wechseldaten beider Teams überschreiben kein laufendes Spiel
+ok 50 - Beschädigte Wechseldaten beider Teams überschreiben kein laufendes Spiel
+  ---
+  duration_ms: 7.907507
+  type: 'test'
+  ...
+# Subtest: Alte zweite Auswechslung eines Startspielers bleibt mit ihrem tatsächlichen Stand lesbar
+ok 51 - Alte zweite Auswechslung eines Startspielers bleibt mit ihrem tatsächlichen Stand lesbar
+  ---
+  duration_ms: 5.789629
+  type: 'test'
+  ...
+# Subtest: Defekte 2.0-Daten werden nicht durch einen älteren Spielstand ersetzt
+ok 52 - Defekte 2.0-Daten werden nicht durch einen älteren Spielstand ersetzt
+  ---
+  duration_ms: 7.133729
+  type: 'test'
+  ...
+# Subtest: 7.19.0: regulär eingewechselter Feldspieler bleibt trotz früherer Libero-Meldung spielbar
+ok 53 - 7.19.0: regulär eingewechselter Feldspieler bleibt trotz früherer Libero-Meldung spielbar
+  ---
+  duration_ms: 6.84614
+  type: 'test'
+  ...
+# Subtest: 7.19.0: inaktive Libero-Vorauswahl blockiert die Ausfallmeldung auf der Bank nicht
+ok 54 - 7.19.0: inaktive Libero-Vorauswahl blockiert die Ausfallmeldung auf der Bank nicht
+  ---
+  duration_ms: 9.262385
+  type: 'test'
+  ...
+# Subtest: Alte Libero-Automatik darf nach Undo keinen verbrauchten Wechselspieler reaktivieren
+ok 55 - Alte Libero-Automatik darf nach Undo keinen verbrauchten Wechselspieler reaktivieren
+  ---
+  duration_ms: 7.662441
+  type: 'test'
+  ...
+# Subtest: Satzwechsel unmittelbar nach Altimport mit setStart null
+ok 56 - Satzwechsel unmittelbar nach Altimport mit setStart null
+  ---
+  duration_ms: 55.539446
+  type: 'test'
+  ...
+# Subtest: Satzwechsel unmittelbar nach Altimport mit setStart {"rot":6}
+ok 57 - Satzwechsel unmittelbar nach Altimport mit setStart {"rot":6}
+  ---
+  duration_ms: 17.332818
+  type: 'test'
+  ...
+# Subtest: Fehlender Satzbeginn berücksichtigt Strafpunkt vor der ersten Rallye und bestehende Angaben
+ok 58 - Fehlender Satzbeginn berücksichtigt Strafpunkt vor der ersten Rallye und bestehende Angaben
+  ---
+  duration_ms: 5.965492
+  type: 'test'
+  ...
+# Subtest: Ohne belegte Startrotation bleiben die bisherigen Regelpositionen erhalten
+ok 59 - Ohne belegte Startrotation bleiben die bisherigen Regelpositionen erhalten
+  ---
+  duration_ms: 6.435451
+  type: 'test'
+  ...
+1..59
+# tests 59
+# suites 0
+# pass 59
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3264.680489

@@ -396,6 +396,36 @@ test('Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach 
   assert.deepEqual((await state(page)).unavailableLiberos, { EVV: [], Gegner: [] });
 });
 
+test('Gegner-Libero wird hinausgestellt und Neubenennung aus dem Spielbericht bleibt nach Reload erhalten', async t => {
+  const { page, press } = await open(t, true);
+  await page.locator('#oppLibero1').fill('91');
+  await press('#startServe');
+  await openOpponent(press);
+  const opponent = async () => {
+    await press('[data-opp-player="5"]');
+    await press('#oppPlayerLibero');
+  };
+  await opponent();
+  await press('#oppLEnter');
+  await opponent();
+  await press('#modalBox summary:has-text("Hinausstellung erfassen")');
+  await press('#modalBox details.liberoRedesignation:has(#oppLExpNewNumber) > summary');
+  await page.locator('#oppLExpNewNumber').fill('93');
+  await page.locator('#oppLExpNewConfirmed').check();
+  await press('#oppLExpNewRedesignate');
+  await page.reload();
+  const match = await state(page);
+  const replacement = match.opponentTeam.replacement;
+  assert.equal(match.opponentTeam.players[replacement.libero].number, '93');
+  assert.equal(match.events.at(-1).expelledLibero, 'opp-7');
+  assert.deepEqual(match.unavailableLiberos.Gegner, ['opp-7']);
+  await press('#undo');
+  const restored = await state(page);
+  assert.equal(restored.opponentTeam.replacement.libero, 'opp-7');
+  assert.equal(restored.opponentTeam.players[replacement.libero], undefined);
+  assert.deepEqual(restored.unavailableLiberos.Gegner, []);
+});
+
 test('Neubenennung ausgewechselter Starter beider Teams über Reload und Satzwechsel', async t => {
   const { page, press } = await open(t);
   const select = (id, value) => page.locator(id).selectOption(value);

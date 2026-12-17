@@ -147,6 +147,76 @@ test("Feldspieler sofort zurück, Ausfall bleibt für beide Teams über Satzwech
  assert.equal(restored.api.state().opponentTeam.replacement.libero, "opp-8");
 });
 
+test("Hinausstellung: sofortiger Ersatz, Undo nach Reload und erneute Berechtigung im Folgesatz", () => {
+ const session=boot();
+ const {api,choose,field}=session;
+ assert.equal(api.applyLiberoReplacement("amar","dirk"),true);
+ choose("lpExpulsionSwitch");
+ assert.equal(api.state().liberoOnCourt,"alex");
+ assert.equal(api.state().events.at(-1).expelledLibero,"amar");
+ const firstReload=session.reload();
+ firstReload.api.undoLast();
+ assert.equal(firstReload.api.state().liberoOnCourt,"amar");
+ firstReload.choose("lpExpulsionReturn");
+ assert.equal(firstReload.api.applyLiberoReplacement("amar","dirk"),false);
+ firstReload.field("oppLId").value="opp-7";
+ firstReload.field("oppLPos").value="5";
+ firstReload.choose("oppLEnter");
+ firstReload.choose("oppLExpulsionSwitch");
+ const match=firstReload.api.state();
+ assert.equal(match.opponentTeam.replacement.libero,"opp-8");
+ assert.equal(match.events.at(-1).expelledLibero,"opp-7");
+ assert.deepEqual([...match.unavailableLiberos.EVV,...match.unavailableLiberos.Gegner],[]);
+ assert.deepEqual([match.e,match.o,match.rot,match.oppRot,match.subCount,match.opponentTeam.subCount],[0,0,1,1,0,0]);
+ for(let i=0;i<25;i++)firstReload.api.commit("EVV");
+ firstReload.click("nextSet");
+ firstReload.lineup("ns");
+ firstReload.field("nsRot").value="1";
+ firstReload.click("nsSrv");
+ const next=firstReload.reload();
+ assert.equal(next.api.state().set,2);
+ assert.equal(next.api.state().sets[0].events.at(-1).expelledLibero,"opp-7");
+ assert.equal(next.api.applyLiberoReplacement("amar","dirk"),true);
+ next.field("oppLId").value="opp-7";
+ next.field("oppLPos").value="5";
+ next.choose("oppLEnter");
+ assert.equal(next.api.state().opponentTeam.replacement.libero,"opp-7");
+});
+
+test("Gegnerbank: Satzsperre verhindert Meldeänderung bei 0:0 und lässt sich rückgängig machen", () => {
+ const {api,field,choose,click,reload}=boot();
+ field("oppLBenchLibero").value="opp-7";
+ choose("oppLMarkExpelled");
+ assert.equal(api.state().events.at(-1).type,"liberoExpulsion");
+ field("oppLReg0").value="";
+ field("oppLReg1").value="92";
+ click("oppLRegister");
+ assert.deepEqual([...api.state().opponentTeam.liberos],["opp-7","opp-8"]);
+ const restored=reload();
+ restored.api.action("opponentLibero");
+ assert.match(restored.field("modalBox").innerHTML,/bis Satzende hinausgestellt/);
+ restored.api.undoLast();
+ restored.field("oppLId").value="opp-7";
+ restored.field("oppLPos").value="5";
+ restored.choose("oppLEnter");
+ assert.equal(restored.api.state().opponentTeam.replacement.libero,"opp-7");
+});
+
+test("Beschädigte Hinausstellung kann beim Laden keinen anderen Libero entsperren", () => {
+ const storage=new Map();
+ const {choose,field}=boot(storage);
+ field("lpBenchLibero").value="alex";
+ choose("lpMarkUnavailable");
+ const key="evvQuickScoutV2";
+ const saved=JSON.parse(storage.get(key));
+ saved.st.events.push({type:"liberoExpulsion",team:"EVV",set:1,rally:0,expelledLibero:"amar",unavailableLibero:"alex"});
+ const invalid=JSON.stringify(saved);
+ storage.set(key,invalid);
+ const restored=boot(storage);
+ assert.equal(restored.api.state().events.length,0);
+ assert.equal(storage.get(key),invalid);
+});
+
 for (const team of ["EVV", "Gegner"]) {
  test(team + ": L2 nach Spielunfähigkeit, Strafpunkt auf P4, Rückkehr und dreifaches Undo", () => {
   const { api, field, choose, awardPenalty, reload } = boot();
