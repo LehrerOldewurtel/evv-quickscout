@@ -1,0 +1,79 @@
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const http = require('node:http');
+const path = require('node:path');
+const test = require('node:test');
+const playwright = require('playwright');
+
+const app = path.resolve(__dirname, '..');
+const mimeTypes = {
+  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
+  '.webmanifest': 'application/manifest+json',
+};
+
+test('iPad landscape puts live scouting buttons above the fixed game dock', async t => {
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    const file = pathname === '/' ? 'index.html' : pathname.slice(1);
+    const mimeType = mimeTypes[path.extname(file)];
+    if (!mimeType || file !== path.basename(file)) return res.writeHead(404).end();
+    try {
+      const content = await readFile(path.join(app, file));
+      res.writeHead(200, { 'Content-Type': mimeType }).end(content);
+    } catch (error) {
+      res.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+
+  const engine = process.env.QUICKSCOUT_BROWSER || 'chromium';
+  const browser = await playwright[engine].launch({ executablePath: process.env.QUICKSCOUT_BROWSER_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 740 }, hasTouch: true });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, []));
+  const press = selector => page.locator(selector).tap();
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await press('#startServe');
+
+  async function checkLiveLayout(phase) {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForFunction(() => window.scrollY === 0);
+    assert.equal(await page.locator('#phase').innerText(), phase);
+    const unobstructed = await page.evaluate(() => {
+      const tabs = document.querySelector('.tabs').getBoundingClientRect();
+      const bottom = document.querySelector('.bottom').getBoundingClientRect();
+      const dockTop = Math.min(tabs.top, bottom.top);
+      const target = (selector, limit) => {
+        const element = document.querySelector(selector);
+        if (!element) return { selector, available: false };
+        const { top, bottom, left, right, width, height } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        return {
+          selector, top, bottom, width, height, limit,
+          available: height >= 44 && width >= 44 && top >= 0 && bottom <= limit && element.contains(hit),
+        };
+      };
+      const fieldActions = ['[data-act="quick|EVV"]', '[data-act="quick|Gegner"]'];
+      const dockActions = ['[data-tab="rally"]', '[data-tab="opponent"]', '#undo', '#scoreFix', '#substitute', '#timeout', '#moreActions'];
+      return {
+        width: innerWidth, contentWidth: document.documentElement.scrollWidth,
+        actions: [
+          ...fieldActions.map(selector => target(selector, dockTop)),
+          ...dockActions.map(selector => target(selector, innerHeight)),
+        ],
+      };
+    });
+    assert.equal(unobstructed.contentWidth, unobstructed.width, phase + ' scrolls horizontally');
+    for (const { available, ...geometry } of unobstructed.actions) {
+      assert.ok(available, `${phase} ${geometry.selector} is obscured or undersized: ${JSON.stringify(geometry)}`);
+    }
+  }
+
+  await checkLiveLayout('K2');
+  await press('[data-act="quick|Gegner"]');
+  await page.waitForFunction(() => document.getElementById('oppScore').textContent === '1', null, { timeout: 5000 });
+  await checkLiveLayout('K1');
+});

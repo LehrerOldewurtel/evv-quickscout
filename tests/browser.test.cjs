@@ -67,6 +67,108 @@ async function openOpponent(press) {
   await press('[data-act="opponentCourt"]');
 }
 
+test('Gegnerboard hält Setup-Hinweise und Skizzen von der aktuellen Aufstellung getrennt', async t => {
+  const { page, press } = await open(t);
+  await page.locator('#oppSetter').fill('42');
+  await page.locator('#oppR1').fill('43');
+  await page.locator('#oppLibero1').fill('91');
+  await press('#startServe');
+  await press('[data-tab="opponent"]');
+
+  assert.match(await page.locator('#flow [data-opp-rotation]').innerText(), /R1 · Annahme/);
+  assert.deepEqual(await page.locator('#flow [data-opp-lineup-player] b').allTextContents(), Array(6).fill('Nr. offen'));
+  assert.match(await page.locator('#flow [data-opp-setup-hints]').innerText(), /ohne Positionszuweisung.*Zuspiel #42.*Annahme #43.*Libero #91/s);
+
+  await press('[data-opp-lineup-player="2"]');
+  await page.locator('#oppPlayerNumber').fill('42');
+  await page.locator('#oppPlayerRole').selectOption('Z');
+  await press('#saveOppPlayer');
+  assert.match(await page.locator('[data-opp-lineup-player="2"]').innerText(), /#42.*P2 · Z/s);
+
+  await press('[data-act="opponentSketch"]');
+  const sketchPlayer = page.locator('[data-opp-sketch-player="2"]');
+  await sketchPlayer.scrollIntoViewIfNeeded();
+  const point = await sketchPlayer.boundingBox();
+  await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(point.x + point.width / 2 - 25, point.y + point.height / 2 + 20);
+  await page.mouse.up();
+  assert.notEqual(await sketchPlayer.evaluate(el => el.style.left), '77%');
+
+  await press('#oppOpenLineup');
+  const lineupPlayer = page.locator('[data-opp-player="2"]');
+  assert.match(await lineupPlayer.innerText(), /#42.*P2 · Z/s);
+  assert.equal(await lineupPlayer.evaluate(el => el.style.left), '77%');
+});
+
+test('Gegnerangriff speichert ausgewählte Spieler-ID und Regelposition', async t => {
+  const { page, press } = await open(t);
+  await press('#startServe');
+  await press('[data-tab="opponent"]');
+  await press('[data-opp-lineup-player="4"]');
+  await page.locator('#oppPlayerNumber').fill('42');
+  await page.locator('#oppPlayerRole').selectOption('AA');
+  await press('#saveOppPlayer');
+  await press('[data-tab="rally"]');
+  await press('[data-act="serve|IN"]');
+  await press('[data-act="or||A3"]');
+  await press('[data-act="ob2|SET"]');
+  await press('[data-act="os|IV"]');
+  const attacker = page.locator('#oppAttackPlayer');
+  assert.equal(await attacker.inputValue(), '');
+  await attacker.selectOption({ label: 'P4 · #42 · AA' });
+  await press('[data-act="of|ERROR"]');
+  await page.reload();
+  const match = await state(page);
+  assert.deepEqual(match.rallies.at(-1).chain.find(event => event.type === 'Attack'), {
+    side: 'Gegner', type: 'Attack', route: 'IV', result: 'ERROR',
+    playerId: match.opponentTeam.lineup[3], player: '#42', position: 4, rotation: 1,
+  });
+  await press('[data-tab="opponent"]');
+  assert.match(await page.locator('#opponentAttackWatch').innerText(), /#42/);
+  await press('[data-act="oppAttackAnalysis"]');
+  assert.match(await page.locator('#opponentAttackReport').innerText(), /#42/);
+  assert.match(await page.locator('#opponentAttackReport').innerText(), /\bIV\b/);
+});
+
+test('Gegnerwechsel folgt der aktuellen Rotation und erhält AA, MB und D beim Rückwechsel', async t => {
+  const { page, press } = await open(t);
+  await press('#startServe');
+  await press('[data-tab="opponent"]');
+  for (const [position, number, role] of [[1, '11', 'AA'], [2, '12', 'MB'], [3, '13', 'D']]) {
+    await press(`[data-opp-lineup-player="${position}"]`);
+    await page.locator('#oppPlayerNumber').fill(number);
+    await page.locator('#oppPlayerRole').selectOption(role);
+    await press('#saveOppPlayer');
+  }
+  await press('[data-tab="rally"]');
+  await press('[data-act="quick|Gegner"]');
+  await press('[data-tab="opponent"]');
+  const expectPlayer = async (position, number, role) => {
+    const text = await page.locator(`[data-opp-lineup-player="${position}"]`).innerText();
+    assert.match(text, new RegExp(`#${number}.*P${position} · ${role}`, 's'));
+  };
+  await expectPlayer(6, '11', 'AA');
+  await expectPlayer(1, '12', 'MB');
+  await expectPlayer(2, '13', 'D');
+  await press('#oppSubFromTab');
+  await press('[data-opp-sub-position="1"]');
+  assert.match(await page.locator('#quickscoutDialogTitle').innerText(), /P1 · #12 raus/);
+  await page.locator('#oppSubNumber').fill('22');
+  await page.locator('#oppSubRole').selectOption('AA');
+  await press('#oppSubSave');
+  await expectPlayer(1, '22', 'AA');
+  await press('[data-act="opponentCourt"]');
+  await press('#oppSubFromBoard');
+  assert.match(await page.locator('[data-opp-sub-position="1"]').innerText(), /#22.*Rückwechsel/s);
+  await press('[data-opp-sub-position="1"]');
+  await press('#oppSubSave');
+  await press('#oppClose');
+  await expectPlayer(1, '12', 'MB');
+  await expectPlayer(6, '11', 'AA');
+  await expectPlayer(2, '13', 'D');
+});
+
 test('Gegnerstatistik folgt der Spieler-ID über Nummernkorrektur, Reload und Undo', async t => {
   const { page, press } = await open(t);
   const correctNumber = async number => {
@@ -225,7 +327,6 @@ test('Tastaturfokus bleibt nach einer Libero-Ersetzung bei der Live-Aktion', asy
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'lpSave');
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).liberoActive, true);
@@ -315,8 +416,9 @@ test('Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechse
   const { page, press } = await open(t);
   await press('#startReceive');
   await press('[data-act="liberoPlanner"]');
-  await page.locator('#lpLib').selectOption('amar');
-  await page.locator('#lpMB').selectOption('dirk');
+  assert.equal(await page.locator('#lpLib').inputValue(), 'amar');
+  assert.equal(await page.locator('#lpMB').inputValue(), 'dirk');
+  assert.equal((await state(page)).liberoOnCourt, '');
   await capture(page, 'libero-eintritt');
   await press('#lpSave');
   assert.equal((await state(page)).liberoOnCourt, 'amar');
@@ -353,6 +455,8 @@ test('Libero-Bestätigung, Rallye-Abstand und regulärer Wechsel mit Rückwechse
 
 test('Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach Reload', async t => {
   const { page, press } = await open(t, true);
+  await press('#setup summary:has-text("Zweiten EVV-Libero melden")');
+  await page.locator('#evvLiberoSlot2').selectOption('alex');
   await page.locator('#oppLibero1').fill('91');
   await page.locator('#oppLibero2').fill('92');
   await press('#startServe');
@@ -369,6 +473,7 @@ test('Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach 
   assert.equal((await state(page)).liberoOnCourt, 'alex');
   await press(evv);
   assert.equal(await page.locator('#lpInjurySwitch, #lpSave').count(), 0);
+  await press('#modalBox summary:has-text("Libero-Meldung")');
   assert.match(await page.locator('#modalBox').innerText(), /spielunfähig/);
   await press('#lpCancel');
 
@@ -384,7 +489,8 @@ test('Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach 
   await press('#oppLInjuryReturn');
   assert.equal((await state(page)).opponentTeam.replacement, null);
   await opponent();
-  assert.deepEqual(await page.locator('#oppLId option').allTextContents(), ['#92']);
+  assert.equal(await page.locator('#oppLId').inputValue(), 'opp-8');
+  assert.match(await page.locator('#modalBox').innerText(), /Libero · #92/);
   await page.reload();
   assert.deepEqual((await state(page)).unavailableLiberos, { EVV: ['amar'], Gegner: ['opp-7'] });
   await press('#undo');
@@ -451,6 +557,8 @@ test('Neubenennung ausgewechselter Starter beider Teams über Reload und Satzwec
     await press(prefix + 'Redesignate');
   };
 
+  await press('#setup summary:has-text("Zweiten EVV-Libero melden")');
+  await select('#evvLiberoSlot2', 'alex');
   await page.locator('#oppLibero1').fill('91');
   await page.locator('#oppLibero2').fill('92');
   await press('#startServe');

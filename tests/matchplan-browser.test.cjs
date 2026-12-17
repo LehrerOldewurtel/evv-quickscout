@@ -17,12 +17,13 @@ test('Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert T
     await page.evaluate(() => {
       const { mount, mountLive } = globalThis.EVV_MATCHPLAN;
       const match = { started: true, set: 1, e: 10, o: 7, rot: 1, rallies: [] };
-      const metrics = { k1: { count: 1, total: 3 }, middlePlus: { count: 1, total: 5 } };
+      const liveMetrics = { k1: { count: 1, total: 3 }, k2: { count: 2, total: 5 }, middlePlus: { count: 1, total: 5 } };
+      const metrics = { ...liveMetrics, k1: { count: 9, total: 10 }, k2: { count: 9, total: 10 } };
       const editor = document.querySelector('#editor');
       const live = document.querySelector('#live');
       let config;
-      const onDetails = focus => mount(editor, { match, metrics, focus, config, onChange });
-      const redraw = () => mountLive(live, { match, metrics, onDetails, config });
+      const onDetails = focus => mount(editor, { match, metrics, liveMetrics, focus, config, onChange });
+      const redraw = () => mountLive(live, { match, metrics, liveMetrics, onDetails, config });
       const onChange = next => {
         globalThis.savedMatchplan = next;
         config = JSON.parse(JSON.stringify(next));
@@ -32,7 +33,23 @@ test('Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert T
     });
     const liveScore = page.locator('[data-matchplan-detail="score"]');
     assert.match(await liveScore.innerText(), /10\/10/);
-    await page.locator('[data-matchplan-detail="middlePlus"]').tap();
+    const earlyHint = page.locator('[data-matchplan-hint="k1"]');
+    assert.match(await earlyHint.innerText(), /früher Hinweis/);
+    assert.match(await earlyHint.innerText(), /1\/3.*Soll 60 %.*kleine Stichprobe \(3\/8\)/);
+    assert.equal(await earlyHint.getAttribute('class'), 'matchplan-neutral');
+    const liveK2 = page.locator('[data-matchplan-current="k2"]');
+    assert.equal(await liveK2.isVisible(), true);
+    assert.match(await liveK2.innerText(), /Satz 1 · Ist 40 % · 2\/5 · Soll 35 % · n=5\/8/);
+    await liveK2.tap();
+    assert.equal(await page.locator('[data-matchplan-section="k2"]').evaluate(element => element === document.activeElement), true);
+    await earlyHint.tap();
+    const k1 = page.locator('[data-matchplan-section="k1"]');
+    assert.equal(await k1.evaluate(element => element === document.activeElement), true);
+    assert.deepEqual((await k1.getByRole('cell').allTextContents()).slice(0, 2), ['33,3 % · 1/3', '90 % · 9/10']);
+    const middleButton = page.locator('[data-matchplan-detail="middlePlus"]');
+    assert.equal(await middleButton.isVisible(), false);
+    await page.getByText('Quoten und Rotation').tap();
+    await middleButton.tap();
     const middle = page.locator('[data-matchplan-section="middlePlus"]');
     assert.equal(await middle.evaluate(element => element === document.activeElement), true);
     assert.match(await middle.innerText(), /1\/5 · Soll 1,8 Zuspiele/);
@@ -42,9 +59,11 @@ test('Matchplan-Live-Leiste öffnet Quoten, der Editor validiert und speichert T
     assert.match(await page.getByRole('status').innerText(), /Zielkurve prüfen/);
     assert.equal(await page.evaluate(() => globalThis.savedMatchplan), undefined);
     await page.locator('input[name="curve"]').fill('0:0, 7:12');
+    await page.locator('input[name="k2"]').fill('45');
     await page.getByRole('button', { name: 'Trainerziele speichern' }).tap();
     assert.match(await page.getByRole('status').innerText(), /Trainerziele gespeichert/);
     assert.match(await liveScore.innerText(), /10\/12 · −2/);
+    assert.match(await liveK2.innerText(), /Ist 40 % · 2\/5 · Soll 45 %/);
     assert.deepEqual(await page.evaluate(() => globalThis.savedMatchplan.curve), [[0, 0], [7, 12]]);
     await liveScore.tap();
     assert.equal(await page.locator('input[name="curve"]').inputValue(), '0:0, 7:12');

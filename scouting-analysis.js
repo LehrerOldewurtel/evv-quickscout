@@ -19,13 +19,18 @@
     const sets = [];
     const chances = [];
     const attacks = [];
+    const counterAttacks = [];
     const chain = rally.chain || [];
     let reception = null;
+    let afterDefense = false;
+    let opponentAttack = false;
     let currentSet = null;
     let currentChance = null;
     for (const contact of chain) {
       if (contact.side === 'Gegner') {
         reception = null;
+        afterDefense = false;
+        opponentAttack = contact.type === 'Attack' || (contact.type === 'AttackResult' && contact.result === 'DEFENDED');
         currentSet = null;
         currentChance = null;
         if (contact.type === 'FreeBall' && contact.kind === 'FREE') {
@@ -37,23 +42,28 @@
       if (contact.side !== 'EVV') continue;
       if (contact.type === 'Reception') {
         reception = qualities[contact.quality] || null;
+        afterDefense = false;
         continue;
       }
       if (contact.type === 'Defense') {
         reception = null;
+        afterDefense = opponentAttack;
+        opponentAttack = false;
         currentSet = null;
         continue;
       }
       if (contact.type === 'Set') {
         const target = targetFor(contact.target);
-        currentSet = target ? { setter: contact.player || null, target, phase, quality: reception, result: null } : null;
+        currentSet = target ? { setter: contact.player || null, target, phase, afterDefense, quality: reception, result: null } : null;
         if (currentSet) sets.push(currentSet);
         reception = null;
+        afterDefense = false;
         continue;
       }
       if (contact.type === 'Attack') {
         const result = attackResults.has(contact.result) ? contact.result : null;
         if (result) attacks.push(result);
+        if (result && (afterDefense || currentSet?.afterDefense)) counterAttacks.push(result);
         const route = targetFor(contact.route);
         const linkedSet = currentSet && (!route || route === currentSet.target);
         if (linkedSet) currentSet.result = result;
@@ -66,19 +76,21 @@
       }
       // The next attack needs a new, recorded possession and set.
       reception = null;
+      afterDefense = false;
       currentSet = null;
       currentChance = null;
     }
     if (!chain.some(contact => contact.side === 'EVV' && contact.type === 'Attack') &&
         rally.event === 'Attack' && rally.attacker && attackResults.has(rally.result)) attacks.push(rally.result);
     const winner = ['EVV', 'Gegner'].includes(rally.winner) ? rally.winner : null;
-    return { phase, sets, attacks, chances, winner };
+    return { phase, sets, attacks, counterAttacks, chances, winner };
   }
 
   function summarize(rallies) {
     const observations = rallies.map(readRally);
     const sets = observations.flatMap(row => row.sets);
     const attacks = observations.flatMap(row => row.attacks);
+    const counterAttacks = observations.flatMap(row => row.counterAttacks);
     const chances = observations.flatMap(row => row.chances);
     const phaseRatio = phase => {
       const sample = observations.filter(row => row.phase === phase && row.winner);
@@ -89,6 +101,8 @@
       k1: phaseRatio('K1'), k2: phaseRatio('K2'),
       middlePlus: ratio(plus.filter(set => set.target === 'III').length, plus.length),
       attackKill: ratio(attacks.filter(result => pointResults.has(result)).length, attacks.length),
+      counterAttackPoints: ratio(counterAttacks.filter(result => pointResults.has(result)).length, counterAttacks.length),
+      counterAttackErrors: ratio(counterAttacks.filter(result => errorResults.has(result)).length, counterAttacks.length),
       freeBallOrganized: ratio(chances.filter(chance => chance.organized).length, chances.length),
       freeBallKill: ratio(chances.filter(chance => chance.direct).length, chances.length),
       freeBallLater: ratio(chances.filter(chance => chance.won && !chance.direct).length, chances.length),
@@ -98,7 +112,8 @@
   }
 
   function setterStats(sets, { setter, phase } = {}) {
-    const filtered = sets.filter(set => (!phase || set.phase === phase) && (setter === undefined || set.setter === setter));
+    const filtered = sets.filter(set => (!phase || (phase === 'K3' ? set.afterDefense : set.phase === phase)) &&
+      (setter === undefined || set.setter === setter));
     return {
       targets: targets.map(target => {
         const positions = filtered.filter(set => set.target === target);
@@ -117,7 +132,56 @@
     };
   }
 
-  const api = Object.freeze({ summarize, setterStats });
+  function opponentAttacks(rallies) {
+    const recorded = result => attackResults.has(result) || ['BLOCK', 'DEFENDED'].includes(result);
+    return rallies.flatMap(rally => {
+      const opponent = (rally.chain || []).filter(contact => contact.side === 'Gegner');
+      const attempts = opponent.filter(contact => contact.type === 'Attack' && recorded(contact.result));
+      if (!attempts.length) {
+        attempts.push(...opponent.filter(contact => contact.type === 'AttackResult' && contact.result === 'DEFENDED'));
+        if (rally.event === 'OpponentAttack' && recorded(rally.result)) {
+          attempts.push({ result: rally.result, route: opponent.findLast(contact => contact.type === 'Set')?.target });
+        }
+      }
+      return attempts.map(contact => ({
+        playerId: contact.playerId || null,
+        player: contact.player || contact.attacker || null,
+        route: ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'Unbekannt',
+        rotation: contact.rotation ?? rally.opponentRotation,
+        point: pointResults.has(contact.result),
+        error: contact.result === 'ERROR',
+        blocked: ['BLOCK', 'BLOCKED'].includes(contact.result),
+      }));
+    });
+  }
+
+  function blockStats(rallies) {
+    const own = new Map(), away = { points: 0, touches: 0, tooled: 0 };
+    for (const rally of rallies) {
+      const chain = rally.chain || [];
+      const blocks = chain.filter(contact => contact.side === 'EVV' && contact.type === 'Block');
+      if (!blocks.length && rally.blocker && rally.result === 'BLOCK') blocks.push({ player: rally.blocker, result: 'BLOCK' });
+      for (const block of blocks) {
+        if (!['BLOCK', 'TOUCH', 'TOOLED'].includes(block.result)) continue;
+        const key = block.player || '';
+        if (!own.has(key)) own.set(key, { player: key, points: 0, touches: 0, tooled: 0 });
+        const row = own.get(key);
+        if (block.result === 'BLOCK') row.points++;
+        if (block.result === 'TOUCH') row.touches++;
+        if (block.result === 'TOOLED') row.tooled++;
+      }
+      const attacks = chain.filter(contact => contact.side === 'EVV' && contact.type === 'Attack');
+      if (!attacks.length && rally.event === 'Attack') attacks.push({ result: rally.result });
+      for (const attack of attacks) {
+        if (attack.result === 'BLOCKED') away.points++;
+        if (attack.result === 'BLOCK_TOUCH') away.touches++;
+        if (attack.result === 'BLOCK_OUT') away.tooled++;
+      }
+    }
+    return { own: [...own.values()], away };
+  }
+
+  const api = Object.freeze({ summarize, setterStats, opponentAttacks, blockStats });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

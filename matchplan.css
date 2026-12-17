@@ -8,13 +8,27 @@
   gap: .5rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }
-.matchplan-live button {
+.matchplan-live-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+.matchplan-live-status > button {
+  flex: 1 1 10rem;
+  padding: .3rem .6rem;
+}
+.matchplan-live-status > button[data-matchplan-current] {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.matchplan-live-status button {
   display: grid;
   gap: .15rem;
   min-width: 0;
   text-align: left;
 }
-.matchplan-live button span,
+.matchplan-live-status button span,
 .matchplan-panel p,
 .matchplan-panel td {
   font-variant-numeric: tabular-nums;
@@ -24,16 +38,25 @@
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
-.matchplan-live button.matchplan-reached,
+.matchplan-live-status button.matchplan-reached,
 .matchplan-panel .matchplan-reached {
   color: #b7f4ce;
   background: #194733;
 }
-.matchplan-live button.matchplan-below,
+.matchplan-live-status button.matchplan-below,
 .matchplan-panel .matchplan-below {
   color: #ffd1d5;
   background: #55262c;
 }
+.matchplan-live-details > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  font-size: .88rem;
+  padding: .3rem .45rem;
+}
+.matchplan-live-details[open] { flex: 1 0 100%; }
+#livePacer { padding: .4rem .55rem; }
 .matchplan-scores p[class] {
   border-radius: .5rem;
   padding: .25rem .5rem;

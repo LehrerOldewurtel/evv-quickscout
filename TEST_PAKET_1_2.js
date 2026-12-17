@@ -1,10 +1,10 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const code=fs.readFileSync(__dirname+'/app.js','utf8');
-const names=['fresh','rotationSteps','rulePosition','courtPos','playerAtPos','rotationMatrix','liberoReplacementEligible','redesignations','registeredLiberos','liberoEligible','active','front','attackContext','attackRoutesFor','attackOptions','attackers','roleBaseRoute','target','isSetWin'];
+const names=['fresh','rotationSteps','rulePosition','courtPos','playerAtPos','rotationMatrix','liberoReplacementEligible','redesignations','registeredLiberos','sanitizeLiberoName','configureLiberoSlots','liberoEligible','active','front','attackContext','attackRoutesFor','attackOptions','attackers','roleBaseRoute','target','isSetWin'];
 function extract(n){let a=code.indexOf('function '+n+'(');assert(a>=0,n);let b=code.indexOf('{',a),d=0;for(let i=b;i<code.length;i++){if(code[i]==='{')d++;else if(code[i]==='}'&&!--d)return code.slice(a,i+1)}throw Error(n)}
 const prefix=code.slice(code.indexOf('const ROT_NEXT='),code.indexOf('let opponent='));
 const ctx={};vm.createContext(ctx);
-vm.runInContext(prefix+';const clone=x=>JSON.parse(JSON.stringify(x));let st;let draft={};'+names.map(extract).join('\n')+';st=fresh();this.api={set:(x)=>{st=x},fresh,rotationMatrix,front,attackOptions,liberoEligible,courtPos,isSetWin,ROT_NEXT};',ctx);
+vm.runInContext(prefix+';const clone=x=>JSON.parse(JSON.stringify(x));let st;let draft={};'+names.map(extract).join('\n')+';st=fresh();this.api={set:(x)=>{st=x},fresh,rotationMatrix,front,attackOptions,liberoEligible,courtPos,isSetWin,configureLiberoSlots,registeredLiberos,ROT_NEXT};',ctx);
 const a=ctx.api,results=[];
 function test(name,fn){try{fn();results.push(true);console.log('PASS',name)}catch(e){results.push(false);console.error('FAIL',name,e.message)}}
 test('JS syntax',()=>new vm.Script(code));
@@ -17,7 +17,12 @@ test('Libero rejects front-row MB',()=>{let st=a.fresh();st.setStart={rot:1};st.
 test('Libero accepts back-row MB',()=>{let st=a.fresh();st.setStart={rot:1};st.liberoOnCourt='amar';st.liberoReplacedId='dirk';a.set(st);assert.equal(a.liberoEligible(),true)});
 test('Attack click checks allowed lane',()=>assert(code.includes('attackOptions().some(x=>x.id===a[1]&&x.zone===a[2])')));
 test('A0 direct point',()=>assert(code.includes('if(a[2]==="A0")return commit("Gegner"')&&code.includes('if(a[2]==="A0")return commit("EVV"')));
-test('Two liberos both teams',()=>assert(code.includes('liberoIds:["amar","alex"]')&&code.includes('liberos:["#","#"]')));
+test('One EVV libero by default, two when registered',()=>{
+  a.set(a.fresh());
+  assert.deepStrictEqual(Array.from(a.registeredLiberos('EVV')), ['amar']);
+  assert.equal(a.configureLiberoSlots(['amar','alex'], ['', '']), true);
+  assert.deepStrictEqual(Array.from(a.registeredLiberos('EVV')), ['amar','alex']);
+});
 test('App and service worker share the version file',()=>{
   const version=vm.runInNewContext(fs.readFileSync(__dirname+'/version.js','utf8'));
   assert.match(version,/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);

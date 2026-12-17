@@ -57,7 +57,9 @@ const { api, element } = boot(storage);
 arrangeStart(api, element, "", "");
 api.start(false);
 assert.equal(api.state().liberoActive, false);
-assert.equal(api.receivers().length, 4);
+assert.equal(api.receivers().length, 5);
+assert.ok(api.receivers().includes("jens"), "Diagonal bleibt auswählbar");
+assert.ok(!api.receivers().includes("johann"), "Standard hält Zuspieler frei");
 assert.equal(api.state().events.length, 0);
 assert.equal(api.liberoCandidates()[0], "dirk", "Hinterfeld-MB zuerst anbieten");
 assert.equal(api.applyLiberoReplacement("amar", "janik"), false, "Vorderreihen-MB ablehnen");
@@ -68,6 +70,8 @@ element("lpMB").value = "dirk";
 element("lpSave").onclick();
 assert.equal(api.state().liberoActive, true);
 assert.equal(api.receivers()[0], "amar");
+assert.equal(api.receivers().length, 5);
+assert.ok(!api.receivers().includes("dirk"), "Ersetzter Mittelblocker steht nicht in der Annahme");
 assert.equal(api.courtPos("amar"), 6);
 sixPositions(api);
 assert.equal(api.applyLiberoReplacement("alex", "dirk"), false, "Rallye-Abstand prüfen");
@@ -131,5 +135,18 @@ assert.equal(noServe.api.state().started, false, "Aufschlagstart mit Libero auf 
 noServe.api.start(false);
 assert.equal(noServe.api.state().liberoActive, true, "Gegneraufschlag mit Libero auf P1 möglich");
 assert.equal(noServe.api.state().events[0].action, "enter");
+
+const legacyReception = boot();
+arrangeStart(legacyReception.api, legacyReception.element, "amar", "dirk");
+legacyReception.api.start(false);
+const receptionState = legacyReception.api.state();
+const oldPlan = ["dirk", "michael", "jens", "arthur"];
+legacyReception.api.setLineup(receptionState.lineup, receptionState.roles, receptionState.rot, { receivePlans: { 5: oldPlan } });
+assert.deepEqual([...legacyReception.api.receivers()], ["amar", "michael", "jens", "arthur", "janik"]);
+assert.deepEqual([...legacyReception.api.state().receivePlans[5]], oldPlan, "Alten Plan erst beim expliziten Speichern ändern");
+legacyReception.api.action("rec|dirk|A0");
+assert.equal(legacyReception.api.state().rallies.length, 0, "Ersetzten Spieler beim Erfassen abweisen");
+legacyReception.api.action("rec|jens|A0");
+assert.equal(legacyReception.api.state().rallies.at(-1).receiver, "jens");
 
 console.log("PASS EVV: 6 Rotationen, Libero-Kandidaten, Ersetzungen, Abstand, Undo, Reload");
