@@ -88,6 +88,10 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .analysisLinks a:focus-visible { outline: 3px solid #9ed0ff; }
 #flow > section + section { margin-top: 1.25rem; }
 #opponentAttackWatch ul { text-align: left; padding-inline-start: 1.5rem; }
+@media (min-width: 950px) and (orientation: landscape) {
+  .receptionGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; margin-block: .4rem; }
+  .receptionGrid .row { grid-template-columns: minmax(7rem, 1fr) repeat(4, minmax(44px, 3.25rem)); margin: 0; }
+}
 #liveCourtPanel summary { min-height: 44px; display: flex; align-items: center; gap: .5rem; cursor: pointer; }
 #liveCourtPanel summary::before { content: '▸'; }
 #liveCourtPanel[open] summary::before { content: '▾'; }

@@ -57,11 +57,13 @@ test('iPad landscape puts live scouting buttons above the fixed game dock', asyn
         };
       };
       const fieldActions = ['[data-act="quick|EVV"]', '[data-act="quick|Gegner"]'];
+      const reception = [...document.querySelectorAll('.receptionGrid button')];
+      const receptionActions = reception.map(button => `[data-act="${button.dataset.act}"]`);
       const dockActions = ['[data-tab="rally"]', '[data-tab="opponent"]', '#undo', '#scoreFix', '#substitute', '#timeout', '#moreActions'];
       return {
         width: innerWidth, contentWidth: document.documentElement.scrollWidth,
         actions: [
-          ...fieldActions.map(selector => target(selector, dockTop)),
+          ...[...fieldActions, ...receptionActions].map(selector => target(selector, dockTop)),
           ...dockActions.map(selector => target(selector, innerHeight)),
         ],
       };
@@ -75,5 +77,6 @@ test('iPad landscape puts live scouting buttons above the fixed game dock', asyn
   await checkLiveLayout('K2');
   await press('[data-act="quick|Gegner"]');
   await page.waitForFunction(() => document.getElementById('oppScore').textContent === '1', null, { timeout: 5000 });
+  assert.equal(await page.locator('.receptionGrid .row').count(), 5);
   await checkLiveLayout('K1');
 });
