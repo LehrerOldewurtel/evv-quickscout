@@ -194,6 +194,43 @@ test('Gegnerstatistik zählt Aufschlagfehler nach Strafpunkt und mehrere Angriff
   await capture(page, 'gegnerstatistik-strafpunkt', 'h3:has-text("Gegner · Verlauf") + div');
 });
 
+test('Tastaturfokus bleibt nach einem EVV-Wechsel bei der Aufstellung', async t => {
+  const { page, press } = await open(t);
+  await press('#startServe');
+  await press('[data-tab="lineup"]');
+  await page.locator('#lineupSub').focus();
+  await page.keyboard.press('Enter');
+  const focused = () => page.evaluate(() => document.activeElement.id);
+  assert.equal(await focused(), 'modalBox');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await focused(), 'doSub');
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'subOut');
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(), 'lineupSub');
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).subCount, 1);
+  assert.equal(await focused(), 'lineupSub');
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'lineupLibero');
+});
+
+test('Tastaturfokus bleibt nach einer Libero-Ersetzung bei der Live-Aktion', async t => {
+  const { page, press } = await open(t);
+  await press('#startReceive');
+  await page.locator('#rallyLibero').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'lpSave');
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).liberoActive, true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'rallyLibero');
+});
+
 test('Gegnerboard: Touch-Eingabe, Sideout, Punktkorrektur, Undo und Reload', async t => {
   const { page, press } = await open(t, true);
   await press('#startServe');

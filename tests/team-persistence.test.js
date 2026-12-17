@@ -193,3 +193,68 @@ test("Alte Libero-Automatik darf nach Undo keinen verbrauchten Wechselspieler re
  assert.equal(reloaded.api.state().subCount, 2);
  assert.equal(reloaded.api.state().liberoActive, false);
 });
+
+for (const setStart of [null, { rot: 6 }]) {
+ test("Satzwechsel unmittelbar nach Altimport mit setStart " + JSON.stringify(setStart), async () => {
+  const app = boot();
+  const save = legacySave(false);
+  save.st.setStart = setStart;
+  await app.importBackup(save);
+  const { api, field } = app;
+  const { setStart: start, lineup, roles } = api.state();
+  assert.equal(start.rot, 6);
+  assert.equal(start.serving, false);
+  assert.equal(start.lineup[0], "johann");
+  assert.equal(start.roles.johann, "Z");
+  assert.equal(api.courtPos("david"), 6);
+  for (let i = 1; i < 25; i++) api.commit("EVV");
+  assert.equal(api.state().setEnded, true);
+  field("nextSet").onclick();
+  lineup.forEach((id, i) => {
+   field("nsP" + i).value = id;
+   field("nsR" + i).value = roles[id];
+  });
+  field("nsRot").value = "4";
+  field("nsSrv").onclick();
+  const next = api.state();
+  assert.equal(next.set, 2);
+  assert.equal(next.setStart.serving, true);
+  assert.equal(next.sets[0].start.serving, false);
+  assert.equal(next.sets[0].start.roles.johann, "Z");
+  assert.equal(next.sets[0].teams.EVV.startRotation, 6);
+  assert.equal(next.sets[0].teams.EVV.start[0], "johann");
+  assert.equal(next.sets[0].teams.EVV.lineup[0], "david");
+  const restored = boot(app.storage).api;
+  restored.undoLast();
+  assert.equal(restored.state().set, 2);
+  assert.equal(restored.state().e, 0);
+  assert.equal(restored.state().sets[0].e, 25);
+ });
+}
+
+test("Fehlender Satzbeginn berücksichtigt Strafpunkt vor der ersten Rallye und bestehende Angaben", async () => {
+ const save = legacySave(true);
+ save.st.events.unshift({ type: "penalty", set: 1, rally: 0, servingBefore: true, rot: 6, team: "Gegner" });
+ save.st.o = 1;
+ Object.assign(save.st.rallies[0], { before: "0:1", after: "1:1" });
+ Object.assign(save.st.rallyUndo[0], { o: 1, eventCount: 3 });
+ save.st.setStart = null;
+ const app = boot();
+ await app.importBackup(save);
+ assert.equal(app.api.state().setStart.serving, true);
+ assert.equal(app.api.state().setStart.rot, 6);
+ save.st.setStart = { rot: 5, serving: false };
+ await app.importBackup(save);
+ assert.equal(app.api.state().setStart.serving, false);
+ assert.equal(app.api.state().setStart.rot, 5);
+});
+
+test("Ohne belegte Startrotation bleiben die bisherigen Regelpositionen erhalten", async () => {
+ const save = legacySave(false);
+ save.st.setStart = null;
+ delete save.st.rallies[0].rotation;
+ const app = boot();
+ await app.importBackup(save);
+ assert.equal(app.api.state().setStart.rot, save.st.rot);
+ assert.equal(app.api.courtPos("david"), 1);
+});

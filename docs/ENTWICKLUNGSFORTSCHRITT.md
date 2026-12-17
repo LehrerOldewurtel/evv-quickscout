@@ -1,5 +1,17 @@
 # QuickScout 2.0 – Entwicklungsfortschritt
 
+## Entwicklungsstand 7.19.1-qs2-dev.4
+
+Die Änderungen bauen auf `37ef140` auf. Dieser Stand ist auf `backup/quickscout-2.0-dev3` gesichert.
+
+- Der erneute Probelauf in Chromium umfasste Spielstart, Sideout, Punktkorrektur, Strafpunkt, Libero-Rückkehr, Wechsel, Reload und Undo. Beim EVV-Wechsel und der Libero-Ersetzung bleibt der Tastaturfokus nach dem Schließen des Dialogs am sichtbaren Auslöser.
+- Ältere Backups mit fehlenden Angaben zum Satzstart konnten nach dem Import beim nächsten Satz scheitern. Die App ergänzt die Startsechs anhand der gespeicherten Wechselpaare. Für Startrotation und Aufschlag verwendet sie vorhandene Angaben und danach den ersten belegten Spielzug. Die frühere Positionsberechnung bleibt der Rückfall, wenn die Rotation unbelegt ist.
+- Ein offizieller Strafpunkt erfüllt die Wartezeit zwischen Libero-Ersetzungen beider Teams. Die App rechnet ihn weiterhin als eigenes Ereignis. Eine reine Punktkorrektur erfüllt die Wartezeit nicht. Undo stellt den vorherigen Abstand und die Besetzung wieder her. [Regelquelle und überprüfte Fälle](LIBERO_ROTATION_PRUEFUNG.md)
+
+Alle 51 Node-Tests, 22 Chromium-Tests und fünf Prüfscripts bestanden. Der Wiederholungslauf prüfte 528 historische Spielstände und 72 Wechselabläufe mit Undo. [Node](qa/node-dev4.tap) · [Chromium](qa/chromium-dev4.tap) · [Migration und Wechsel](qa/regressions-dev4.txt)
+
+Der Abschnitt zur Neubenennung von Liberos dokumentiert die noch offene Umsetzung. Die Abnahme auf einem echten iPad und in der Halle steht aus. [Abnahmematrix](../ABNAHME.md)
+
 ## Entwicklungsstand 7.19.1-qs2-dev.3
 
 Der unveränderte Vorgänger `ed3f10aef2cd0d99dfc55bb638b23682885a8b61` liegt auf GitHub unter `backup/quickscout-2.0-dev2`. Die Entwicklung läuft weiter in [Draft-PR #6](https://github.com/LehrerOldewurtel/evv-quickscout/pull/6). Die freigegebene App-Basis ist weiterhin `f6b316b`. Vor der Änderung bestanden 31 Node- und 13 Chromium-Tests auf dev.2.

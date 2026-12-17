@@ -25,3 +25,9 @@ Die drei Prüfaufträge werden in Sitzungen mit verfügbaren Subagenten tatsäch
 | Gegnerstatistik | Der Agent erfasste Aktionen über die Spieler-ID und prüfte die Aufschlagzuordnung nach einer Strafe. Der unabhängige Browserprüfer fand eine veraltete Nummer im Annahmevorschlag aus dem Setup. Nach der Korrektur bestätigte er die durchgängige Zuordnung beider Annahmen zur selben ID. |
 | Browserprüfung | Der Agent bestätigte die fehlende WebKit-Laufzeit und den gesperrten Download. Die unabhängige Gegenprüfung erfolgte in Chromium. |
 | Integration | Der Hauptagent vereinheitlichte das Speicherformat, trennte Strafpunkt und Korrektur, ergänzte EVV-Wechsel-Undo und prüfte die zusammengeführten Änderungen mit dem [Gesamtlauf](ENTWICKLUNGSFORTSCHRITT.md). |
+
+## Durchlauf dev.4 auf 37ef140
+
+- Funktion reproduzierte den verlorenen Tastaturfokus in Chromium. Der Agent reparierte den Dialogablauf und ergänzte Prüfungen für den Wechsel und die Libero-Ersetzung.
+- Qualität prüfte Spielstand, Satzwechsel, Backup und Undo. Beim Wiederholen mit unvollständigen Altdaten reproduzierte der Agent den Abbruch am Satzende, ergänzte die Importmigration und prüfte den Übergang in Satz 2 erneut.
+- Volleyball prüfte den Regeltext zu Strafpunkten und Libero-Ersetzungen. Die Integration änderte die Wartezeit und ergänzte Tests. Volleyball führte diese unabhängig aus und prüfte die Fälle für die offene Neubenennung.

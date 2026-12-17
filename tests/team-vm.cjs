@@ -29,7 +29,7 @@ function boot(storage = new Map(), script = source) {
  vm.runInNewContext(script, context);
  const api = context.window.EVV_QS_TEST;
  return {
-  api, storage, stored: () => storage.get(storeKey),
+  api, storage, field: context.document.getElementById, stored: () => storage.get(storeKey),
   async importBackup({ st, opponent }) {
    api.importData();
    const text = JSON.stringify({ schema: "EVV-QuickScout-1", match: st, opponent });

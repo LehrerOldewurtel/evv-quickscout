@@ -17,9 +17,14 @@ function boot(storage = new Map()) {
   return elements.get(id);
  };
  const penalties = ["EVV", "Gegner"].map(team => ({ dataset: { penalty: team } }));
+ const correction = { dataset: { f: "e,1" } };
  const context = {
   window: { addEventListener() {} }, setTimeout() {},
-  document: { getElementById: field, querySelectorAll: selector => selector === "[data-penalty]" ? penalties : [], addEventListener() {}, createElement },
+  document: {
+   getElementById: field,
+   querySelectorAll: selector => selector === "[data-penalty]" ? penalties : selector === "[data-f]" ? [correction] : [],
+   addEventListener() {}, createElement,
+  },
   localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
  };
  vm.runInNewContext(source, context);
@@ -49,7 +54,11 @@ function boot(storage = new Map()) {
   click("scoreFix");
   penalties.find(button => button.dataset.penalty === team).onclick();
  }
- return { api, field, click, choose, lineup, awardPenalty, reload: () => boot(storage) };
+ function correctScore() {
+  click("scoreFix");
+  correction.onclick();
+ }
+ return { api, field, click, choose, lineup, awardPenalty, correctScore, reload: () => boot(storage) };
 }
 
 test("EVV: Nur bei Spielunfähigkeit sofort L2 für denselben Partner, Undo nach Reload", () => {
@@ -164,6 +173,14 @@ for (const team of ["EVV", "Gegner"]) {
   choose(own ? "lpReturn" : "oppLReturn");
   assert.equal(api.state().events.at(-1).action, "return");
   assert.equal(api.state().events.at(-1).pos, 4);
+  if (own) {
+   assert.equal(api.applyLiberoReplacement("alex", "dirk"), false);
+  } else {
+   field("oppLId").value = "opp-8";
+   field("oppLPos").value = "5";
+   choose("oppLEnter");
+   assert.equal(api.state().opponentTeam.replacement, null);
+  }
   const restored = reload().api;
   restored.undoLast();
   assert.equal(pending(restored.state()), true);
@@ -181,3 +198,29 @@ for (const team of ["EVV", "Gegner"]) {
   assert.equal(current(restored.state()), own ? "amar" : "opp-7");
  });
 }
+
+test("Strafpunkt erfüllt die Wartezeit beider Teams und Undo stellt sie wieder her", () => {
+ const { api, field, choose, awardPenalty, correctScore, reload } = boot();
+ api.applyLiberoReplacement("amar", "dirk");
+ field("oppLId").value = "opp-7";
+ field("oppLPos").value = "6";
+ choose("oppLEnter");
+ const expectBlocked = ({ api, choose }) => {
+  assert.equal(api.applyLiberoReplacement("", ""), false);
+  choose("oppLReturn");
+  assert.equal(api.state().opponentTeam.replacement.libero, "opp-7");
+ };
+ correctScore();
+ expectBlocked({ api, choose });
+ awardPenalty("EVV");
+ const restored = reload();
+ assert.equal(restored.api.state().rallies.length, 0);
+ assert.equal(restored.api.applyLiberoReplacement("", ""), true);
+ restored.choose("oppLReturn");
+ assert.equal(restored.api.state().opponentTeam.replacement, null);
+ restored.api.undoLast();
+ restored.api.undoLast();
+ restored.api.undoLast();
+ assert.equal(restored.api.state().e, 1);
+ expectBlocked(restored);
+});

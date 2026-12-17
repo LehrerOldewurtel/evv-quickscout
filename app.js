@@ -38,9 +38,22 @@ function modal(html){
 }
 function closeModal(){
  pendingMark=null;timeoutCourt?.destroy();timeoutCourt=null;
- $("modal").classList.add("hidden");$("modalBox").innerHTML="";
- if(focusBeforeModal?.isConnected)focusBeforeModal.focus({preventScroll:true});
+ const overlay=$("modal"),trigger=focusBeforeModal;
+ overlay.classList.add("hidden");$("modalBox").innerHTML="";
  focusBeforeModal=null;
+ if(!trigger||trigger===document.body)return;
+ const restoreFocus=()=>{
+  const target=trigger.isConnected?trigger:trigger.id?$(trigger.id):null;
+  if(target?.getClientRects().length&&target.checkVisibility?.({visibilityProperty:true})!==false&&
+     !target.matches(':disabled,[aria-disabled="true"]')&&!target.closest("[inert]")){
+   target.focus({preventScroll:true});
+  }
+ };
+ restoreFocus();
+ // Some actions render the next view immediately after closing.
+ queueMicrotask(()=>{
+  if(overlay.classList.contains("hidden")&&document.activeElement===document.body&&!trigger.isConnected)restoreFocus();
+ });
 }
 $("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal()});
 $("modal").addEventListener("keydown",event=>{
@@ -248,14 +261,22 @@ function validatedMatch(saved){
   if(!Array.isArray(set.rallies)||!set.rallies.every(validRally)||
      (set.marks!=null&&(!Array.isArray(set.marks)||!set.marks.every(isRecord))))throw Error("Ungültiger gespeicherter Satz");
  }
- if(match.setStart!=null){
-  if(!isRecord(match.setStart)||!validRotation(match.setStart.rot))throw Error("Ungültige Startrotation");
-  if(match.setStart.lineup!=null){
-   if(!validLineup(match.setStart.lineup))throw Error("Ungültige Startaufstellung");
-   match.setStart={...match.setStart,roles:migratedRoles(match.setStart.lineup,match.setStart.roles)};
-  }
- }
  match.roles=migratedRoles(match.lineup,saved.roles);
+ if(match.started||match.setStart!=null){
+  const start=match.setStart??{};
+  if(!isRecord(start)||(start.rot!=null&&!validRotation(start.rot)))throw Error("Ungültige Startrotation");
+  // A penalty before the first rally can already change service and rotation.
+  const first=match.events.find(e=>e.type==="penalty"&&e.set===match.set&&e.rally===0)||match.rallies[0];
+  const initialRot=first?.rotation??first?.rot;
+  const rot=start.rot??(validRotation(initialRot)?initialRot:match.rot);
+  const serving=typeof start.serving==="boolean"?start.serving:
+   typeof first?.servingBefore==="boolean"?first.servingBefore:!first?match.serving:undefined;
+  // A substitute occupies the same base slot and role as the original starter.
+  const lineup=start.lineup??match.lineup.map(id=>match.subPairs?.[id]??id);
+  if(!validLineup(lineup))throw Error("Ungültige Startaufstellung");
+  const roles=Object.fromEntries(lineup.map((id,i)=>[id,match.roles[match.lineup[i]]]));
+  match.setStart={...start,rot,serving,lineup,roles:migratedRoles(lineup,{...roles,...start.roles})};
+ }
  const liberoIds=Array.isArray(saved.liberoIds)?saved.liberoIds:[saved.liberoId||"amar","alex"];
  // Legacy setup allowed a registered libero to be used as a regular substitute.
  // Preserve the actual six and the consumed substitutions in that case.
@@ -350,10 +371,14 @@ function applyLiberoReplacement(libero,replaced,injury=false){
  return true;
 }
 
-function liberoSpacingError(team,injury,pendingReturn){
- if(injury||(pendingReturn&&forcedPenaltyReturn(team)))return "";
- const last=st.events.findLast(e=>e.type==="libero"&&(e.team||"EVV")===team&&e.set===st.set);
- return last&&last.rally>=st.rallies.length?"Zwischen Libero-Ersetzungen muss ein Ballwechsel abgeschlossen sein":"";
+function liberoSpacingError(team,injury){
+ if(injury)return "";
+ // FIVB 6.1.3: a penalty completes a rally for both teams' replacement intervals.
+ const last=st.events.findLast(event=>event.set===st.set&&(
+  event.type==="penalty"||(event.type==="libero"&&(event.team||"EVV")===team)
+ ));
+ return last?.type==="libero"&&last.rally>=st.rallies.length
+  ?"Zwischen Libero-Ersetzungen muss ein Spielzug abgeschlossen sein":"";
 }
 
 function validateLiberoReplacement(libero,replaced,current,injury){
@@ -363,7 +388,7 @@ function validateLiberoReplacement(libero,replaced,current,injury){
  if(libero&&st.liberoPendingReturn)return "Zuerst die Rückkehr des ersetzten Spielers bestätigen";
  if(libero&&(!st.liberoIds.includes(libero)||st.lineup.includes(libero)||!st.lineup.includes(replaced)||!liberoReplacementEligible(replaced)))return "Libero und berechtigten Hinterfeldspieler wählen";
  if(current&&replaced&&replaced!==st.liberoReplacedId)return "Zuerst den ursprünglich ersetzten Spieler zurücktauschen";
- return liberoSpacingError("EVV",injury,!libero&&st.liberoPendingReturn);
+ return liberoSpacingError("EVV",injury);
 }
 
 function awardPoint(w){
@@ -374,11 +399,6 @@ function awardPoint(w){
   const active=st.opponentTeam.replacement;
   st.opponentTeam.replacement={...active,pending:!opponentLiberoEligible(opponentPosition(active.replaced))};
  }
-}
-// FIVB 19.3.2.1: only the return forced by the penalty rotation is exempt.
-function forcedPenaltyReturn(team){
- const event=st.events.findLast(e=>e.set===st.set&&e.team===team&&(e.type==="libero"||e.type==="penalty"));
- return event?.type==="penalty"&&event.forcedLiberoReturn===team&&event.rally===st.rallies.length;
 }
 function canAwardPenalty(){
  return canRecordBetweenRallies()&&!st.liberoPendingReturn&&!st.opponentTeam?.replacement?.pending;
@@ -638,7 +658,7 @@ function editOpponentLibero(position,back=()=>opponentCourt(true)){
   if(!canRecordBetweenRallies()||team.replacement!==active)return;
   if(injured&&(!active||active.pending))return toast("Nur einen aktiven Libero als spielunfähig melden");
   if(id&&unavailable.includes(id))return toast("Dieser Libero ist für den Rest des Spiels ausgefallen");
-  const error=liberoSpacingError("Gegner",injured,!id&&active?.pending);
+  const error=liberoSpacingError("Gegner",injured);
   if(error)return toast(error);
   if(id&&(!players.includes(id)||!opponentLiberoEligible(pos)||active?.pending||(active&&pos!==target)))return toast("Ersetzung nur auf einer zulässigen Hinterfeldposition");
   const replaced=team.lineup[opponentSlot(pos)-1],kind=id?(active?"switch":"enter"):"return";
@@ -1065,7 +1085,7 @@ function rally(){
    let ao=attackCandidates(draft.setterTarget);$("flow").innerHTML=flowHead(`EVV · Angriff ${esc(draft.setterTarget||"")}`)+`<div class="eligibleNote">Rollen- und rotationsgebunden; K1 und Transition werden getrennt behandelt.</div><div class="grid2">${ao.map(o=>B(`${esc(nm(o.id))} · ${o.zone} · P${o.pos}`,`att|${o.id}|${o.zone}`)).join("")||"<p>Keine zulässige Angriffsoption.</p>"}</div>`;bindActs();return
  }
  if(draft.step==="evvAttackResult"){$("flow").innerHTML=flowHead("EVV · Angriffsergebnis")+`<div class="grid2">${B("KILL","fin|KILL","good")}${B("FEHLER","fin|ERROR","bad")}${B("BLOCKPUNKT GEGNER","fin|BLOCKED","bad")}${B("BLOCK-OUT · EVV Punkt","fin|BLOCK_OUT","good")}${B("BLOCKABPRALLER · EVV weiter","fin|BLOCK_CONTINUE","blue")}${B("GEGNER VERTEIDIGT · weiter","fin|CONTINUE","blue")}</div>`;bindActs();return}
- const liberoButton=`<button type="button" data-act="liberoPlanner" class="liberoK1Btn">${st.liberoPendingReturn?"Libero-Rückkehr erfassen":"Libero verwalten"}</button>`;
+ const liberoButton=`<button id="rallyLibero" type="button" data-act="liberoPlanner" class="liberoK1Btn">${st.liberoPendingReturn?"Libero-Rückkehr erfassen":"Libero verwalten"}</button>`;
  if(st.liberoPendingReturn){
   $("flow").innerHTML=`<h2>${st.serving?"K2 · Aufschlag":"K1 · Annahme"}</h2><p>${esc(nm(st.liberoReplacedId))} kehrt vor der nächsten Rallye zurück.</p>${liberoButton}`;
   bindActs();return;
