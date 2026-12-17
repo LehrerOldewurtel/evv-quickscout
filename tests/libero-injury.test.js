@@ -224,3 +224,57 @@ test("Strafpunkt erfüllt die Wartezeit beider Teams und Undo stellt sie wieder 
  assert.equal(restored.api.state().e, 1);
  expectBlocked(restored);
 });
+
+test("Neubenennung nach Bank-Ausfall, akute Übernahme und wiederholtes Undo", () => {
+ const { api, field, choose, reload } = boot();
+ field("lpBenchLibero").value = "alex";
+ choose("lpMarkUnavailable");
+ assert.equal(api.applyLiberoReplacement("amar", "dirk"), true);
+ field("lpRedesignationId").value = "david";
+ choose("lpRedesignate");
+ assert.equal(api.state().liberoOnCourt, "amar", "Meldung muss bestätigt sein");
+ field("lpRedesignationConfirmed").checked = true;
+ field("lpRedesignationId").value = "dirk";
+ choose("lpRedesignate");
+ assert.equal(api.state().liberoOnCourt, "amar", "Ersetzungspartner bleibt Feldspieler");
+ field("lpRedesignationId").value = "david";
+ choose("lpRedesignate");
+ assert.equal(api.state().liberoOnCourt, "david");
+ assert.equal(api.roleOf("david"), "L");
+ assert.equal(api.state().events.at(-1).number, "10");
+
+ const resumed = reload();
+ resumed.field("lpRedesignationConfirmed").checked = true;
+ resumed.field("lpRedesignationId").value = "niklas";
+ resumed.choose("lpRedesignate");
+ assert.equal(resumed.api.state().liberoOnCourt, "niklas");
+ assert.equal(resumed.api.state().subCount, 0);
+ assert.equal(new Set(resumed.api.rotationMatrix().map(slot => slot.player)).size, 6);
+ const restored = resumed.reload();
+ restored.api.undoLast();
+ assert.equal(restored.api.state().liberoOnCourt, "david");
+ restored.api.undoLast();
+ assert.equal(restored.api.state().liberoOnCourt, "amar");
+ restored.api.undoLast();
+ restored.api.undoLast();
+ assert.deepEqual([...restored.api.state().unavailableLiberos.EVV], []);
+});
+
+test("Reine Neubenennung erzeugt keinen Eintritt und erfüllt den Abstand nach der Rückkehr nicht", () => {
+ const { api, field, choose, awardPenalty, reload } = boot();
+ field("lpBenchLibero").value = "alex";
+ choose("lpMarkUnavailable");
+ api.applyLiberoReplacement("amar", "dirk");
+ choose("lpInjuryReturn");
+ field("lpRedesignationConfirmed").checked = true;
+ field("lpRedesignationId").value = "david";
+ choose("lpRedesignate");
+ assert.equal(api.state().liberoOnCourt, "");
+ assert.equal(api.state().events.at(-1).type, "liberoRedesignation");
+ const restored = reload();
+ assert.equal(restored.api.applyLiberoReplacement("david", "dirk"), false);
+ restored.awardPenalty("EVV");
+ assert.equal(restored.api.applyLiberoReplacement("david", "dirk"), true);
+ assert.equal(restored.api.state().subCount, 0);
+ assert.equal(restored.api.state().rallies.length, 0);
+});

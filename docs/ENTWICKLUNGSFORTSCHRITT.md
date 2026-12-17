@@ -1,5 +1,18 @@
 # QuickScout 2.0 – Entwicklungsfortschritt
 
+## Entwicklungsstand 7.19.1-qs2-dev.5
+
+Der vorherige Stand `17659a6` ist unter `backup/quickscout-2.0-dev4` gesichert.
+
+- Beide Mannschaften können nach dauerhaftem Ausfall des letzten einsatzfähigen Liberos eine erfasste Person von der Bank neu benennen. Beim akuten Ausfall auf dem Feld kann sie sofort dieselbe Position übernehmen. Ohne Soforteinsatz bleibt die Sechs unverändert.
+- Die Neubenennung erfasst Spieler-ID und Trikotnummer. Sie verlangt eine Bestätigung zum Spielbericht und zur Meldung bei der Spielleitung. Frühere Startrollen und Wechselpaare bleiben erhalten. Die neu benannte Person kann bis Matchende nur als Libero eingesetzt werden.
+- Undo und Reload erhalten Ausfälle und Neubenennungen. Die nächste Startsechs schließt neu benannte Liberos aus. Satzarchive enthalten die effektive Libero-Liste.
+- Bei alten Backups wurde eine inaktive Libero-Vorauswahl als aktueller Einsatz behandelt. Die Ausfallmeldung richtet sich jetzt nach der tatsächlichen Besetzung.
+
+Alle 54 Node-Tests, 23 Chromium-Tests und fünf Prüfscripts bestanden. Der Wiederholungslauf prüfte 528 historische Spielstände und 72 Wechselabläufe mit Undo. [Node](qa/node-dev5.tap) · [Chromium](qa/chromium-dev5.tap) · [Migration und Wechsel](qa/regressions-dev5.txt)
+
+Die Umsetzung nutzt die vorhandene Kadererfassung. Die Neubenennung einer bisher unbekannten Person auf der Gegnerbank und eine satzweise Hinausstellung sind offene Fälle. [Regeln und Bedienung](LIBERO_ROTATION_PRUEFUNG.md)
+
 ## Entwicklungsstand 7.19.1-qs2-dev.4
 
 Die Änderungen bauen auf `37ef140` auf. Dieser Stand ist auf `backup/quickscout-2.0-dev3` gesichert.
@@ -10,7 +23,7 @@ Die Änderungen bauen auf `37ef140` auf. Dieser Stand ist auf `backup/quickscout
 
 Alle 51 Node-Tests, 22 Chromium-Tests und fünf Prüfscripts bestanden. Der Wiederholungslauf prüfte 528 historische Spielstände und 72 Wechselabläufe mit Undo. [Node](qa/node-dev4.tap) · [Chromium](qa/chromium-dev4.tap) · [Migration und Wechsel](qa/regressions-dev4.txt)
 
-Der Abschnitt zur Neubenennung von Liberos dokumentiert die noch offene Umsetzung. Die Abnahme auf einem echten iPad und in der Halle steht aus. [Abnahmematrix](../ABNAHME.md)
+In dev.4 stand die Neubenennung von Liberos noch aus. Die Abnahme auf einem echten iPad und in der Halle steht aus. [Abnahmematrix](../ABNAHME.md)
 
 ## Entwicklungsstand 7.19.1-qs2-dev.3
 

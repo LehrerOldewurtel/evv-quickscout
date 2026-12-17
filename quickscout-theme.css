@@ -97,3 +97,19 @@ body {
   button { transition: none; }
   button:active { transform: none; }
 }
+
+.liberoRedesignation {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+.liberoRedesignation .liberoRedesignationCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.liberoRedesignationCheck input[type="checkbox"] {
+  width: auto;
+  min-height: auto;
+  flex: none;
+}

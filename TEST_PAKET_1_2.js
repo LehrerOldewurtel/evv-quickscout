@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const code=fs.readFileSync(__dirname+'/app.js','utf8');
-const names=['fresh','rotationSteps','rulePosition','courtPos','playerAtPos','rotationMatrix','liberoReplacementEligible','liberoEligible','active','front','attackContext','attackRoutesFor','attackOptions','attackers','roleBaseRoute','target','isSetWin'];
+const names=['fresh','rotationSteps','rulePosition','courtPos','playerAtPos','rotationMatrix','liberoReplacementEligible','redesignations','registeredLiberos','liberoEligible','active','front','attackContext','attackRoutesFor','attackOptions','attackers','roleBaseRoute','target','isSetWin'];
 function extract(n){let a=code.indexOf('function '+n+'(');assert(a>=0,n);let b=code.indexOf('{',a),d=0;for(let i=b;i<code.length;i++){if(code[i]==='{')d++;else if(code[i]==='}'&&!--d)return code.slice(a,i+1)}throw Error(n)}
 const prefix=code.slice(code.indexOf('const ROT_NEXT='),code.indexOf('let opponent='));
 const ctx={};vm.createContext(ctx);

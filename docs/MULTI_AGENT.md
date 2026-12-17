@@ -31,3 +31,8 @@ Die drei Prüfaufträge werden in Sitzungen mit verfügbaren Subagenten tatsäch
 - Funktion reproduzierte den verlorenen Tastaturfokus in Chromium. Der Agent reparierte den Dialogablauf und ergänzte Prüfungen für den Wechsel und die Libero-Ersetzung.
 - Qualität prüfte Spielstand, Satzwechsel, Backup und Undo. Beim Wiederholen mit unvollständigen Altdaten reproduzierte der Agent den Abbruch am Satzende, ergänzte die Importmigration und prüfte den Übergang in Satz 2 erneut.
 - Volleyball prüfte den Regeltext zu Strafpunkten und Libero-Ersetzungen. Die Integration änderte die Wartezeit und ergänzte Tests. Volleyball führte diese unabhängig aus und prüfte die Fälle für die offene Neubenennung.
+
+## Durchlauf dev.5 auf 17659a6
+
+- Volleyball prüfte die Neubenennung nach Regel 19.4 und testete die Wiederholung, die Übernahme auf dem Feld, den Ausfall auf der Bank und den Abstand nach einer Rückkehr.
+- Qualität prüfte historische Backups und das Zusammenspiel aus Wechselhistorie, Neubenennung, Satzwechsel, Reload und Undo. Bei einer Altdatei konnte eine gespeicherte Libero-Präferenz fälschlich als Einsatz gelten. Die Integration korrigierte die Prüfung und Qualität ergänzte den Regressionstest.

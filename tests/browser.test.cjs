@@ -223,8 +223,9 @@ test('Tastaturfokus bleibt nach einer Libero-Ersetzung bei der Live-Aktion', asy
   await press('#startReceive');
   await page.locator('#rallyLibero').focus();
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'lpSave');
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).liberoActive, true);
@@ -393,6 +394,103 @@ test('Spielunfähigkeit beider Teams per Touch, sofortiger Ersatz und Undo nach 
   await press('#undo');
   assert.equal((await state(page)).liberoOnCourt, 'amar');
   assert.deepEqual((await state(page)).unavailableLiberos, { EVV: [], Gegner: [] });
+});
+
+test('Neubenennung ausgewechselter Starter beider Teams über Reload und Satzwechsel', async t => {
+  const { page, press } = await open(t);
+  const select = (id, value) => page.locator(id).selectOption(value);
+  const home = '[data-act="liberoPlanner"]';
+  const away = async () => {
+    await press('[data-opp-player="6"]');
+    await press('#oppPlayerLibero');
+  };
+  const nominate = async (prefix, id) => {
+    assert.equal(await page.locator(prefix + 'Redesignate').count(), 0, 'L2 ist noch verfügbar');
+    await press('#modalBox summary:has-text("Libero auf der Bank")');
+    await press(prefix + 'MarkUnavailable');
+    await press('#modalBox summary:has-text("Spielunfähigkeit erfassen")');
+    await select(prefix + 'RedesignationId', id);
+    const before = (await state(page)).events.length;
+    await press(prefix + 'Redesignate');
+    assert.equal((await state(page)).events.length, before, 'Meldung muss bestätigt sein');
+    await page.locator(prefix + 'RedesignationConfirmed').check();
+    if (prefix === '#lp' && evidence) {
+      await page.locator('#toast').waitFor({ state: 'hidden' });
+      await capture(page, 'libero-neubenennung');
+    }
+    await press(prefix + 'Redesignate');
+  };
+
+  await page.locator('#oppLibero1').fill('91');
+  await page.locator('#oppLibero2').fill('92');
+  await press('#startServe');
+  await press('#substitute');
+  await select('#subOut', 'johann');
+  await select('#subIn', 'reinhold');
+  await press('#doSub');
+  await press(home);
+  await select('#lpMB', 'dirk');
+  await press('#lpSave');
+  await press(home);
+  await nominate('#lp', 'johann');
+
+  await openOpponent(press);
+  await press('[data-opp-player="2"]');
+  await page.locator('#oppPlayerNumber').fill('11');
+  await press('#saveOppPlayer');
+  await press('[data-opp-player="2"]');
+  await press('#oppPlayerSub');
+  await page.locator('#oppSubNumber').fill('12');
+  await press('#oppSubSave');
+  await away();
+  await press('#oppLEnter');
+  await away();
+  await nominate('#oppL', 'opp-2');
+  await page.reload();
+  const first = await state(page);
+  assert.deepEqual(first.events.filter(e => e.redesignatedLibero).map(e => [e.team, e.number, e.pos, e.replaced]),
+    [['EVV', '6', 6, 'dirk'], ['Gegner', '11', 6, 'opp-6']]);
+  assert.deepEqual([first.subCount, first.opponentTeam.subCount, first.rallies.length], [1, 1, 0]);
+  assert.equal(first.liberoOnCourt, 'johann');
+  assert.equal(first.opponentTeam.replacement.libero, 'opp-2');
+  await press('#substitute');
+  await select('#subOut', 'reinhold');
+  assert.equal(await page.locator('#subIn option[value="johann"]').count(), 0);
+  await press('#cancelSub');
+  await openOpponent(press);
+  await press('[data-opp-player="6"]');
+  assert.equal(await page.locator('#oppPlayerRole').inputValue(), 'L');
+  await press('#saveOppPlayer');
+  assert.equal((await state(page)).opponentTeam.players['opp-2'].role, first.opponentTeam.players['opp-2'].role);
+  await press('[data-opp-player="2"]');
+  await press('#oppPlayerSub');
+  assert.equal(await page.locator('#oppSubSave').count(), 0);
+  await press('#cancelOppPlayer');
+  await press('#oppClose');
+
+  await press('[data-tab="rally"]');
+  for (let point = 0; point < 25; ++point) await press('[data-act="quick|EVV"]');
+  await press('#nextSet');
+  assert.equal(await page.locator('#nsP0 option[value="johann"], #nsOpp1 option[value="opp-2"]').count(), 0);
+  await press('#nsSrv');
+  await page.reload();
+  const second = await state(page);
+  assert.equal(second.set, 2);
+  assert.equal(second.liberoActive, false);
+  assert.equal(second.opponentTeam.replacement, null);
+  assert.deepEqual(second.opponentTeam.lineup, first.opponentTeam.lineup);
+  assert.deepEqual(second.unavailableLiberos, first.unavailableLiberos);
+  await press(home);
+  assert.equal(await page.locator('#lpLib').inputValue(), 'johann');
+  await press('#lpSave');
+  await openOpponent(press);
+  await away();
+  assert.equal(await page.locator('#oppLId').inputValue(), 'opp-2');
+  await press('#oppLEnter');
+  await page.reload();
+  const resumed = await state(page);
+  assert.equal(resumed.liberoOnCourt, 'johann');
+  assert.equal(resumed.opponentTeam.replacement.libero, 'opp-2');
 });
 
 test('Fünfsatzmatch mit Verlängerung und anschließendem Offline-Neuladen', async t => {

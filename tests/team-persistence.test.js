@@ -171,6 +171,29 @@ test("7.19.0: regulär eingewechselter Feldspieler bleibt trotz früherer Libero
  assert.equal(storage.get(previousKey), raw);
 });
 
+test("7.19.0: inaktive Libero-Vorauswahl blockiert die Ausfallmeldung auf der Bank nicht", () => {
+ const save = legacySave(false);
+ // On the middle blocker's serve, f6b316b kept the preferred libero ID while he was off court.
+ Object.assign(save.st, { e: 2, o: 1, rot: 2, liberoActive: false, liberoReplacedId: "janik" });
+ save.st.rallies.push(
+  { winner: "Gegner", before: "1:0", after: "1:1", rotation: 1, servingBefore: true, phase: "K2", set: 1 },
+  { winner: "EVV", before: "1:1", after: "2:1", rotation: 1, servingBefore: false, phase: "K1", set: 1 },
+ );
+ const storage = new Map([[previousKey, JSON.stringify(save)]]);
+ const { api, field } = boot(storage);
+ assert.equal(api.currentServerId(), "janik");
+ assert.equal(api.state().liberoActive, false);
+ api.action("liberoPlanner");
+ field("lpBenchLibero").value = "amar";
+ field("lpMarkUnavailable").onclick();
+ assert.deepEqual([...api.state().unavailableLiberos.EVV], ["amar"]);
+ const restored = boot(storage).api;
+ assert.equal(restored.state().events.at(-1).type, "liberoUnavailable");
+ restored.undoLast();
+ assert.equal(restored.state().unavailableLiberos.EVV.length, 0);
+ assert.equal(restored.currentServerId(), "janik");
+});
+
 test("Alte Libero-Automatik darf nach Undo keinen verbrauchten Wechselspieler reaktivieren", () => {
  const save = legacySave(false);
  const { st } = save;

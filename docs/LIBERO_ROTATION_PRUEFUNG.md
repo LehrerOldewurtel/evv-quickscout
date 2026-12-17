@@ -36,4 +36,12 @@ Unter **Spielunfähigkeit erfassen** kann ein aktiver Libero sofort durch seinen
 
 [Automatisierte Sonderfälle](../tests/libero-injury.test.js) und [Chromium](../tests/browser.test.cjs) prüfen beide Mannschaften, auch Ausfall auf P5, anschließende Strafrotation, Pflichtrückkehr, Reload und dreifaches Undo. Maßgeblich sind 6.1.3 und 19.3.2.1 der FIVB-Hallenregeln 2025–2028, englische Ausgabe v05, gedruckte Seiten 22 und 43. Die geprüfte PDF-Ausgabe stammt aus einem öffentlichen Spiegel. [FIVB-Hallenregeln 2025–2028](https://github.com/jarkko/beach-volleyball-rules-fi/blob/22d6b8c53b9ce9e2edbb46535b56e26197f2c004/documents/english/FIVB-Volleyball_Rules2025_2028-EN-v05.pdf)
 
-Die Neubenennung nach 19.4 bleibt offen. Dafür muss ein gemeldeter Feldspieler außerhalb des Felds gewählt werden, sobald kein gemeldeter Libero mehr verfügbar ist. Der reguläre Ersetzungspartner ist ausgeschlossen und die neue Person behält ihre Trikotnummer. Eine weitere Neubenennung ist möglich, wenn auch die neu benannte Person ausfällt. Die Spielunfähigkeitsmeldung der App gilt für den Rest des Spiels. Eine bloß satzweise Hinausstellung braucht einen eigenen Ablauf nach 19.5 und 21.3.2.1.
+## Neubenennung ab dev.5
+
+Der Libero-Dialog bietet für beide Teams eine Neubenennung an, wenn der einzige oder letzte verfügbare Libero dauerhaft ausfällt. Bei einem akuten Ausfall auf dem Feld kann die neue Person direkt für denselben Ersetzungspartner übernehmen. Ist der Feldspieler bereits zurück oder fällt der letzte Libero auf der Bank aus, lässt sich die Neubenennung separat erfassen. Der normale Abstand zwischen zwei bestätigten Ersetzungen gilt weiter.
+
+Zur Auswahl stehen erfasste Feldspieler mit bekannter Trikotnummer, die derzeit auf der Bank sind. Die erfassende Person bestätigt den Eintrag im Spielbericht und die Meldung bei der Spielleitung. Die Neubenennung wird mit Spieler-ID und Trikotnummer protokolliert. Der neue Libero bleibt bis zum Spielende für reguläre Wechsel und die Startsechs gesperrt. Wiederholte Neubenennungen, Undo, Reload und Satzwechsel werden unterstützt. Frühere Wechselpaare, Satzrollen und Wechselzähler bleiben erhalten.
+
+Die Gegnerbank besteht aus bereits erfassten Spielern. Die App hat noch keinen eigenen Dialog zur Erfassung eines bislang unbekannten Ersatzspielers aus dem Spielbericht. Eine satzweise Hinausstellung braucht einen eigenen Ablauf nach FIVB 19.5 und 21.3.2.1. Die Meldung in der App bezieht sich auf einen dauerhaften Ausfall.
+
+[Dialog zur Neubenennung](qa/screenshots/libero-neubenennung.png) · [Browserprüfung für beide Mannschaften](../tests/browser.test.cjs)
