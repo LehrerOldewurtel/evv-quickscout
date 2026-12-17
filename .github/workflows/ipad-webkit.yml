@@ -17,8 +17,16 @@ jobs:
           node-version: '24'
       - run: npm install --prefix "${{ runner.temp }}/quickscout-tests" --ignore-scripts playwright@1.66.0
       - run: '"${{ runner.temp }}/quickscout-tests/node_modules/.bin/playwright" install --with-deps webkit'
-      - name: Run QuickScout app and Matchplan suites in WebKit
+      - name: Run QuickScout app, Matchplan and court board suites in WebKit
         env:
           NODE_PATH: ${{ runner.temp }}/quickscout-tests/node_modules
           QUICKSCOUT_BROWSER: webkit
-        run: node --test --test-reporter=tap tests/browser.test.cjs tests/matchplan-browser.test.cjs
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap tests/browser.test.cjs tests/matchplan-browser.test.cjs tests/court-board.browser.cjs | tee webkit.tap
+      - name: Upload the WebKit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quickscout-webkit
+          path: webkit.tap
