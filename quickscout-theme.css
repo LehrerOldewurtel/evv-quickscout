@@ -357,6 +357,7 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
   font-size: .9rem;
 }
 .evv-jersey-row input { text-align: center; }
+.evv-jersey-row input::placeholder { color: #b7c8e0; opacity: 1; }
 .evv-jersey-footer {
   position: sticky;
   bottom: 0;
