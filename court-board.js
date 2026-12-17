@@ -40,35 +40,43 @@ function defenseSlot(player, drawing) {
 }
 
 function defensePlayers(players, pattern) {
- const remaining = [5, 6, 1].map(position => players.find(player => player.position === position));
  const assigned = new Map();
- const slots = [
+ function assignRow(positions, slots) {
+  const remaining = positions.map(position => players.find(player => player.position === position)).filter(Boolean);
+  function take(position, index) {
+   if (index >= 0) assigned.set(position, remaining.splice(index, 1)[0]);
+  }
+  for (const [position, accepts] of slots) {
+   const known = player => !player.libero && accepts(player.role || "");
+   const samePosition = remaining.findIndex(player => player.position === position && known(player));
+   const index = samePosition >= 0 ? samePosition : remaining.findIndex(known);
+   take(position, index >= 0 ? index : remaining.findIndex(player => accepts(player.replacementRole || player.role || "")));
+  }
+  for (const [position] of slots) {
+   if (!assigned.has(position)) take(position, remaining.findIndex(player => player.position === position));
+  }
+  for (const [position] of slots) {
+   if (!assigned.has(position) && remaining.length) take(position, 0);
+  }
+ }
+ assignRow([5, 6, 1], [
   [6, role => /^AA/.test(role)],
   [5, role => /^(MB|L)/.test(role)],
   [1, role => /^(D|Z)$/.test(role)],
- ];
- function take(position, index) {
-  if (index >= 0) assigned.set(position, remaining.splice(index, 1)[0]);
- }
- for (const [position, accepts] of slots) {
-  const index = remaining.findIndex(player => player && !player.libero && accepts(player.role || ""));
-  take(position, index >= 0 ? index : remaining.findIndex(player => player && accepts(player.replacementRole || player.role || "")));
- }
- for (const [position] of slots) {
-  if (assigned.has(position)) continue;
-  const index = remaining.findIndex(player => player?.position === position);
-  take(position, index >= 0 ? index : 0);
- }
+ ]);
+ assignRow([4, 3, 2], [
+  [4, role => /^AA[12]?$/.test(role)],
+  [3, role => /^MB[12]?$/.test(role)],
+  [2, role => /^(D|Z)$/.test(role)],
+ ]);
  const romans = ["", "I", "II", "III", "IV", "V", "VI"];
- for (const position of [4, 3, 2]) assigned.set(position, players.find(player => player.position === position));
  return Array.from(assigned, ([position, player]) => {
-  if (!player) return null;
   const xy = pattern[position];
   return {
    ...player, id: "def-" + romans[position], defenseSlot: romans[position],
    x: xy.x, y: [2, 3, 4].includes(position) ? Math.min(xy.y, .26) : xy.y,
   };
- }).filter(Boolean);
+ });
 }
 
 function mount(root, options = {}) {

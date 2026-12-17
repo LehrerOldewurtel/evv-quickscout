@@ -365,6 +365,11 @@ test('Hallenlauf: Live-Touch quer/hoch, Abwehrschema, Einzel-Drag und IV-Variant
   const standard = await defenseMarkers(page, 'EVV');
   assert.deepEqual(standard.map(marker => marker.slot).sort(), ['I', 'II', 'III', 'IV', 'V', 'VI']);
   const bySlot = (markers, slot) => markers.find(marker => marker.slot === slot);
+  const frontRoles = markers => ['II', 'III', 'IV'].map(slot => {
+    const { role, position } = bySlot(markers, slot);
+    return [role, position];
+  });
+  assert.deepEqual(frontRoles(standard), [['D', '4'], ['MB2', '2'], ['AA1', '3']]);
   const receiver = bySlot(standard, 'VI');
   const libero = bySlot(standard, 'V');
   assert.match(receiver.role, /^AA/);
@@ -397,6 +402,13 @@ test('Hallenlauf: Live-Touch quer/hoch, Abwehrschema, Einzel-Drag und IV-Variant
   await press('[data-tab="rally"]');
   assert.deepEqual(checkpoint(await state(page)), before);
   await press('[data-act="opponentServeError|OUT"]');
+  assert.equal((await state(page)).rot, 2);
+  await press('[data-tab="tactics"]');
+  await page.locator('#tacticsDefenseTeam').selectOption('EVV');
+  await page.locator('#tacticsDefenseLane').selectOption('IV');
+  assert.deepEqual(frontRoles(await defenseMarkers(page, 'EVV')), [['D', '3'], ['MB1', '4'], ['AA1', '2']]);
+  assert.match(await page.locator('#tacticsCourt [data-team="EVV"][data-defense-slot="III"]').getAttribute('aria-label'), /Janik/);
+  await press('[data-tab="rally"]');
   await press('[data-act="serve|IN"]');
   await press('[data-act="or||A3"]');
   await press('[data-act="ob2|SET"]');
