@@ -67,6 +67,59 @@ async function openOpponent(press) {
   await press('[data-act="opponentCourt"]');
 }
 
+test('EVV-Trikotnummern lassen sich vor und im Spiel tauschen und über Backup mit Spieler-ID wiederherstellen', async t => {
+  const { page, context, press } = await open(t, true);
+  await page.setViewportSize({ width: 1180, height: 740 });
+  await page.locator('#ssP4').selectOption('felix');
+  await page.locator('#oppName').fill('Testgegner');
+  await press('#editEvvJerseysSetup');
+  const numberOf = id => page.locator('#evvJersey-' + id);
+  await numberOf('johann').fill('16');
+  await press('#saveEvvJerseys');
+  assert.ok(await numberOf('johann').isVisible());
+  assert.equal(await page.evaluate(() => window.EVV_QS_TEST.jersey('johann')), '6');
+  await numberOf('michael').fill('6');
+  await numberOf('reinhold').fill('39');
+  await press('#saveEvvJerseys');
+  await numberOf('johann').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#ssP4').inputValue(), 'felix');
+  assert.equal(await page.locator('#oppName').inputValue(), 'Testgegner');
+  assert.match(await page.locator('#ssP1 option:checked').innerText(), /Michael #6/);
+  await press('#startReceive');
+  const receiver = page.locator('.receptionGrid .row').filter({ hasText: 'Michael' });
+  assert.match(await receiver.innerText(), /Michael #6/);
+  await press('[data-act="rec|michael|A0"]');
+  const rally = (await state(page)).rallies[0];
+  assert.equal(rally.receiver, 'michael');
+  await press('[data-tab="lineup"]');
+  await press('#editEvvJerseys');
+  await numberOf('michael').fill('42');
+  await press('#saveEvvJerseys');
+  await press('#moreActions');
+  const download = page.waitForEvent('download');
+  await press('#exportData');
+  const file = await (await download).path();
+  const backup = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(backup.match.teams.EVV.players.michael.number, '42');
+  assert.equal(backup.match.teams.EVV.players.reinhold.number, '39');
+  assert.deepEqual(backup.match.rallies[0], rally);
+  await press('#editEvvJerseys');
+  await numberOf('michael').fill('64');
+  await press('#saveEvvJerseys');
+  page.once('dialog', dialog => dialog.accept());
+  const chooser = page.waitForEvent('filechooser');
+  await press('#importData');
+  await (await chooser).setFiles(file);
+  await receiver.filter({ hasText: 'Michael #42' }).waitFor();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  assert.match(await receiver.innerText(), /Michael #42/);
+  assert.equal(await page.evaluate(() => window.EVV_QS_TEST.jersey('reinhold')), '39');
+  assert.deepEqual((await state(page)).rallies[0], rally);
+});
+
 test('Gegnerboard hält Setup-Hinweise und Skizzen von der aktuellen Aufstellung getrennt', async t => {
   const { page, press } = await open(t);
   await page.locator('#oppSetter').fill('42');
@@ -169,6 +222,13 @@ test('Gegnerwechsel folgt der aktuellen Rotation und erhält AA, MB und D beim R
   await expectPlayer(1, '12', 'MB');
   await expectPlayer(6, '11', 'AA');
   await expectPlayer(2, '13', 'D');
+  await press('[data-tab="tactics"]');
+  const markers = page.locator('#tacticsCourt .evv-away-player');
+  for (const [position, number, role] of [[1, '12', 'MB'], [6, '11', 'AA'], [2, '13', 'D']]) {
+    const marker = markers.and(page.locator(`[data-player="Gegner:p${position}"]`));
+    assert.equal(await marker.locator('.evv-player-name text').textContent(), role);
+    assert.match(await marker.getAttribute('aria-label'), new RegExp(number + ' ' + role));
+  }
 });
 
 test('Gegnerstatistik folgt der Spieler-ID über Nummernkorrektur, Reload und Undo', async t => {
@@ -808,6 +868,49 @@ test('Zuspieler und Dankeball live erfassen und bis zum Satzfilter auswerten', a
   await capture(page, 'zuspieler-cockpit-dankeball');
 });
 
+test('Gegner-D0 zählt als direkter EVV-K3-Angriffspunkt und bleibt nach Reload erhalten', async t => {
+  const { page, press } = await open(t);
+  await press('#startReceive');
+  await press('[data-act="rec|michael|A3"]');
+  await press('[data-act="b2|SET"]');
+  await press('[data-act="es|III"]');
+  await press('[data-act="att|janik|III"]');
+  await press('[data-act="fin|CONTINUE"]');
+  await press('[data-act="od|D3"]');
+  await press('[data-act="ob2|SET"]');
+  await press('[data-act="os|IV"]');
+  await press('[data-act="of|DEFENSE"]');
+  await press('[data-act="ed|janik|D3"]');
+  await press('[data-act="b2|SET"]');
+  await press('[data-act="es|III"]');
+  await press('[data-act="att|janik|III"]');
+  await press('[data-act="fin|CONTINUE"]');
+  await press('[data-act="od|D0"]');
+  assert.equal(await score(page), '0:0');
+  await press('[data-act="d0|LOST"]');
+  assert.equal(await score(page), '1:0');
+  const [rally] = (await state(page)).rallies;
+  assert.equal(rally.phase, 'K1');
+  assert.equal(rally.chain.at(-1).result, 'DIRECT_ERROR');
+  assert.equal(rally.chain.at(-3).result, 'KILL');
+
+  await page.evaluate(() => {
+    const key = 'evvQuickScoutV2';
+    const backup = JSON.parse(localStorage.getItem(key));
+    const [{ chain }] = backup.st.rallies;
+    chain.at(-2).result = 'CONTINUE';
+    chain.at(-3).result = 'CONTINUE';
+    localStorage.setItem(key, JSON.stringify(backup));
+  });
+  await page.reload();
+  assert.equal(await score(page), '1:0');
+  assert.equal((await state(page)).rallies[0].chain.at(-3).result, 'KILL');
+  await press('[data-tab="stats"]');
+  assert.match(await page.locator('#scoutingAnalysis').innerText(), /Angriffspunkte \/ Versuche\s+1\/1 · 100%/);
+  await press('#undo');
+  assert.equal(await score(page), '0:0');
+});
+
 test('Matchplan speichert Trainerziele über Reload und Backup-Import', async t => {
   const { page, press } = await open(t);
   await press('#startServe');
@@ -906,6 +1009,32 @@ test('Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld
   assert.deepEqual((await state(page)).tacticalDefaults, fresh.tacticalDefaults);
 });
 
+test('App-Rotation und Zuspielerposition bleiben bei freiem Start getrennt', async t => {
+  const { page, press } = await open(t);
+  await page.locator('#startRotation').selectOption('R4');
+  await page.locator('#ssR0').selectOption('MB1');
+  await page.locator('#ssR2').selectOption('Z');
+  await press('#startReceive');
+  assert.equal(await page.locator('#rotationBadge').innerText(), 'EVV R4');
+  assert.equal(await page.locator('#setterPosition').innerText(), 'Zuspieler P3 · Läufer III');
+  await press('[data-tab="tactics"]');
+  assert.match(await page.locator('#tacticsInfo').innerText(), /Zuspieler P3 · Läufer III/);
+  await press('[data-tab="rally"]');
+  await press('[data-act="quick|EVV"]');
+  assert.equal(await page.locator('#rotationBadge').innerText(), 'EVV R5');
+  assert.equal(await page.locator('#setterPosition').innerText(), 'Zuspieler P2 · Läufer II');
+  await press('[data-act="quick|EVV"]');
+  await page.reload();
+  const match = await state(page);
+  assert.deepEqual(match.rallies.map(rally => [rally.rotation, rally.evvSetterPosition]), [[4, 3], [5, 2]]);
+  await press('[data-tab="stats"]');
+  assert.match(await page.locator('#playerReport').innerText(), /R4\s+P3: 1/);
+  assert.match(await page.locator('#playerReport').innerText(), /R5\s+P2: 1/);
+  await press('#moreActions');
+  const [report] = await Promise.all([page.waitForEvent('popup'), press('#printReport')]);
+  assert.match(await report.locator('body').innerText(), /R4\s+P3: 1/);
+});
+
 test('Sechs Läufer, K2, Aufstellung und Auszeit verwenden dasselbe Feld', async t => {
   const { page, press } = await open(t);
   await page.setViewportSize({ width: 1280, height: 1100 });
@@ -915,7 +1044,7 @@ test('Sechs Läufer, K2, Aufstellung und Auszeit verwenden dasselbe Feld', async
   for (let rotation = 1; rotation <= 6; rotation++) {
     await page.locator('#tacticsRotation').selectOption(String(rotation));
     const info = await page.locator('#tacticsInfo').innerText();
-    const runner = /Läufer ([IV]+) · Zuspiel P[1-6]/.exec(info)?.[1];
+    const runner = /Zuspieler P[1-6] · Läufer ([IV]+)/.exec(info)?.[1];
     assert.ok(runner, info);
     seen.add(runner);
     assert.equal(await page.locator('#tacticsCourt [data-player]').count(), 12);

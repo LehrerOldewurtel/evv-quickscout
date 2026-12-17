@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { summarize, setterStats, opponentAttacks, blockStats } = require('../scouting-analysis.js');
+const { summarize, setterStats, opponentAttacks, opponentAttackLeader, blockStats } = require('../scouting-analysis.js');
 
 const evv = (type, fields = {}) => ({ side: 'EVV', type, ...fields });
 const opponent = (type, fields = {}) => ({ side: 'Gegner', type, ...fields });
@@ -98,4 +98,44 @@ test('Gegnerangriffe behalten Weg, Rotation und belegte Spieler-ID; Blocks zähl
   }]);
   assert.deepEqual(legacy.map(({ route, playerId, point }) => [route, playerId, point]),
     [['Unbekannt', null, false], ['II', null, true]]);
+});
+
+test('Gegnerhinweis nutzt aktuelle Spieler-IDs und weist Punktgleichstand aus', () => {
+  const active = [{ id: 'opp-4', number: '42' }, { id: 'opp-6', number: '11' }];
+  const attempt = (playerId, route, rotation, point = true) => ({ playerId, player: '#42', route, rotation, point, set: 1 });
+  const attacks = [
+    attempt('opp-4', 'IV', 3), attempt('opp-4', 'IV', 3, false), attempt('opp-6', 'II', 3),
+    attempt('opp-6', 'II', 4), attempt('opp-6', 'II', 4), attempt('opp-4', 'Unbekannt', 5),
+    ...Array.from({ length: 10 }, () => attempt('opp-bank', 'III', 3)),
+    attempt(null, 'III', 3),
+  ];
+  assert.deepEqual(opponentAttackLeader(attacks, active, 3, 1), {
+    number: '42', points: 1, attempts: 2, rotation: 3, tied: 2,
+    route: { name: 'IV', points: 1, attempts: 2 },
+  });
+  assert.deepEqual(opponentAttackLeader(attacks, active, 4, 1), {
+    number: '11', points: 3, attempts: 3, rotation: null, tied: 1,
+    route: { name: 'II', points: 3, attempts: 3 },
+  });
+  assert.equal(opponentAttackLeader(attacks, [], 3, 1), null);
+});
+
+test('Gegner-Rotation wird nach einer neuen Startsechs nur im laufenden Satz bewertet', () => {
+  const active = [{ id: 'opp-4', number: '42' }, { id: 'opp-7', number: '57' }];
+  const hit = (set, playerId, route) => ({
+    ...entry([opponent('Attack', { playerId, route, result: 'KILL' })], 'Gegner'), set, opponentRotation: 1,
+  });
+  const rallies = [
+    hit(1, 'opp-4', 'IV'), hit(1, 'opp-4', 'IV'), hit(1, 'opp-4', 'IV'), hit(1, 'opp-4', 'IV'),
+    hit(1, 'opp-6', 'II'), hit(1, 'opp-6', 'II'),
+    hit(2, 'opp-7', 'PIPE'), hit(2, 'opp-7', 'PIPE'),
+  ];
+  const fallback = opponentAttackLeader(opponentAttacks(rallies), active, 1, 2);
+  assert.deepEqual([fallback.number, fallback.rotation, fallback.points], ['42', null, 4]);
+  rallies.push(hit(2, 'opp-7', 'PIPE'));
+  const forCurrentSet = opponentAttackLeader(opponentAttacks(rallies), active, 1, 2);
+  assert.deepEqual(forCurrentSet, {
+    number: '57', rotation: 1, points: 3, attempts: 3, tied: 1,
+    route: { name: 'PIPE', points: 3, attempts: 3 },
+  });
 });

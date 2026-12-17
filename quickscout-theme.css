@@ -111,6 +111,20 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .tactics-overlap { font-size: .88rem; color: #b7f4ce; }
 .tactics-overlap.invalid { color: #ffd1d5; }
 .tactics-overlap:empty { display: none; }
+#tacticsCourt :is(.evv-player-name, .evv-court-orientation) { pointer-events: none; }
+#tacticsCourt :is(.evv-player-name, .evv-court-orientation) text {
+  fill: #fff;
+  font: 730 18px system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: #202b42;
+  stroke-width: 7px;
+  stroke-linejoin: round;
+}
+#tacticsCourt .name-above-vertical text { transform: translateY(-68px); }
+#tacticsCourt .evv-court-orientation text { font-size: 15px; stroke-width: 8px; }
+#tacticsCourt .evv-court-orientation .evv-court-home-label { fill: #b6deff; }
+#tacticsCourt .evv-court-orientation .evv-court-away-label { fill: #ffc5ce; }
+#tacticsCourt .evv-court-markings { stroke-dasharray: 8 4; opacity: .8; }
 
 @supports (width: 1cqw) {
   @media (min-width: 650px) {
@@ -140,11 +154,17 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
       max-height: none;
       transform: translate(-50%, -50%) rotate(90deg);
     }
-    #tacticsCourt .evv-court-player text {
+    #tacticsCourt .evv-court-player > text {
       transform-box: fill-box;
       transform-origin: center;
       transform: rotate(-90deg);
     }
+    #tacticsCourt .evv-player-name, #tacticsCourt .evv-court-orientation text {
+      transform-origin: 0 0;
+      transform: rotate(-90deg);
+    }
+    #tacticsCourt .evv-player-name text { transform: none; }
+    #tacticsCourt .name-above-horizontal text { transform: translateY(-68px); }
   }
 
   @media (min-width: 950px) and (min-height: 620px) and (orientation: landscape) {
@@ -306,7 +326,7 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
-  button:active { transform: none; }
+  button:not(.tacticPlayer):active { transform: none; }
 }
 
 .liberoRedesignation {
@@ -323,4 +343,31 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
   width: auto;
   min-height: auto;
   flex: none;
+}
+
+.evv-jersey-list {
+  display: grid;
+  gap: .5rem 1rem;
+}
+.evv-jersey-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  gap: .5rem;
+  font-size: .9rem;
+}
+.evv-jersey-row input { text-align: center; }
+.evv-jersey-footer {
+  position: sticky;
+  bottom: 0;
+  background: #25334b;
+  padding-block: .5rem;
+}
+#evvJerseyError { margin: 0 0 .4rem; color: #ffd1d5; }
+#evvJerseyError:empty { display: none; }
+@media (min-width: 580px) {
+  .evv-jersey-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1000px) {
+  .evv-jersey-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

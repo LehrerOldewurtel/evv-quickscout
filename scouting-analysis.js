@@ -147,12 +147,46 @@
         playerId: contact.playerId || null,
         player: contact.player || contact.attacker || null,
         route: ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'Unbekannt',
+        set: rally.set,
         rotation: contact.rotation ?? rally.opponentRotation,
         point: pointResults.has(contact.result),
         error: contact.result === 'ERROR',
         blocked: ['BLOCK', 'BLOCKED'].includes(contact.result),
       }));
     });
+  }
+
+  function opponentAttackLeader(attacks, active, rotation, set) {
+    const players = new Map(active.filter(player => player.id && /^\d+$/.test(player.number || '')).map(player => [player.id, player]));
+    const eligible = attacks.filter(attack => players.has(attack.playerId));
+    const inRotation = eligible.filter(attack => attack.set === set && attack.rotation === rotation);
+    const sameRotation = Number.isInteger(set) && Number.isInteger(rotation) && inRotation.length >= 3 && inRotation.some(attack => attack.point);
+    const observed = sameRotation ? inRotation : eligible;
+    const groups = new Map();
+    for (const attack of observed) {
+      if (!groups.has(attack.playerId)) groups.set(attack.playerId, []);
+      groups.get(attack.playerId).push(attack);
+    }
+    const rank = groups => [...groups].map(([key, attempts]) => ({
+      key, attempts, points: attempts.filter(attack => attack.point).length,
+    })).sort((a, b) => b.points - a.points || b.attempts.length - a.attempts.length);
+    const ranked = rank(groups);
+    const leader = ranked[0];
+    if (!leader?.points) return null;
+    const routes = new Map();
+    for (const attack of leader.attempts) {
+      if (attack.route === 'Unbekannt') continue;
+      if (!routes.has(attack.route)) routes.set(attack.route, []);
+      routes.get(attack.route).push(attack);
+    }
+    const bestRoute = rank(routes)[0];
+    return {
+      number: players.get(leader.key).number,
+      points: leader.points, attempts: leader.attempts.length,
+      rotation: sameRotation ? rotation : null,
+      tied: ranked.filter(player => player.points === leader.points).length,
+      route: bestRoute?.points ? { name: bestRoute.key, points: bestRoute.points, attempts: bestRoute.attempts.length } : null,
+    };
   }
 
   function blockStats(rallies) {
@@ -181,7 +215,7 @@
     return { own: [...own.values()], away };
   }
 
-  const api = Object.freeze({ summarize, setterStats, opponentAttacks, blockStats });
+  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, blockStats });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

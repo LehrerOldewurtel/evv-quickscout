@@ -79,8 +79,22 @@ test('iPad landscape keeps live buttons and opponent board touch targets reachab
   await checkLiveLayout('K2');
   await press('[data-act="quick|Gegner"]');
   await page.waitForFunction(() => document.getElementById('oppScore').textContent === '1', null, { timeout: 5000 });
+  await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('evvQuickScoutV2'));
+    const opponent = stored.st.teams.Gegner;
+    const playerId = opponent.lineup[3];
+    opponent.players[playerId].number = '42';
+    stored.st.rallies.at(-1).chain = [{ side: 'Gegner', type: 'Attack', result: 'KILL', route: 'IV', playerId, player: '#42' }];
+    localStorage.setItem('evvQuickScoutV2', JSON.stringify(stored));
+  });
+  await page.reload();
+  const attackHint = page.locator('[data-matchplan-opponent]');
+  assert.match(await attackHint.innerText(), /#42 · meiste Angriffspunkte\s+Match · 1\/1 Punkte · IV 1\/1 · kleines n/);
+  assert.equal(await page.locator('[data-matchplan-current="k2"]').isVisible(), true);
   assert.equal(await page.locator('.receptionGrid .row').count(), 5);
   await checkLiveLayout('K1');
+  await attackHint.tap();
+  assert.match(await page.locator('[data-matchplan-section="opponent"]').innerText(), /Gegnerangriff · aktuelle Sechs/);
 
   await press('[data-tab="opponent"]');
   await press('[data-act="opponentCourt"]');

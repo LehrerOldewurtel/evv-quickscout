@@ -22,6 +22,10 @@
   flex: 0 1 auto;
   max-width: 100%;
 }
+.matchplan-live-status > button[data-matchplan-opponent] {
+  flex: 1 1 11rem;
+  font-size: .82rem;
+}
 .matchplan-live-status button {
   display: grid;
   gap: .15rem;
