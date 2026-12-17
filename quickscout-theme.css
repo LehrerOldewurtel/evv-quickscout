@@ -1,12 +1,12 @@
 :root {
   color-scheme: dark;
-  --page: #121b2c;
+  --page: #101827;
   --text: #f2f6ff;
   --subtle: #c1cde0;
   --muted: #c1cde0;
   --panel: #25334b;
-  --surface: rgba(36, 50, 74, .78);
-  --glass: rgba(29, 42, 65, .82);
+  --surface: rgba(32, 46, 67, .82);
+  --glass: rgba(24, 36, 55, .88);
   --control: rgba(115, 145, 190, .14);
   --edge: #566984;
   --hairline: rgba(176, 202, 241, .25);
@@ -20,9 +20,9 @@ body {
   min-height: 100dvh;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   background:
-    radial-gradient(ellipse at 18% 0%, #30496c 0, transparent 53%),
-    radial-gradient(ellipse at 100% 20%, #34395e 0, transparent 48%),
-    linear-gradient(145deg, #1d2b45, var(--page) 66%);
+    radial-gradient(ellipse at 12% 0%, #273e61 0, transparent 54%),
+    radial-gradient(ellipse at 100% 14%, #2d3051 0, transparent 42%),
+    linear-gradient(145deg, #182840, var(--page) 72%);
   background-attachment: fixed;
 }
 .appHeader, .bottom { background-color: var(--glass); border-color: var(--hairline); }
@@ -37,7 +37,7 @@ body {
 .modalbox { background-color: #25334b; }
 .modal { background: rgba(3, 10, 20, .64); }
 .brand, .brandRow, .small, .tiny, .eyebrow, label, .statsTable th, .sixHint, .sixBoardTitle span { color: var(--subtle); }
-.brand { color: var(--text); letter-spacing: .025em; }
+.brand { color: var(--text); font-size: .79rem; letter-spacing: .01em; }
 h2, h3 { font-weight: 720; letter-spacing: -.025em; }
 .team.home { color: #aedbff; }
 .team.away { color: #ffc0c7; }
@@ -82,7 +82,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 }
 .zone9 button span { color: var(--subtle); }
 .killZone.selected, .zone9 button:active, .zone9 button:active span { color: #102a45; }
-#liveCourtPanel[hidden], #livePacer[hidden] { display: none; }
+#liveCourtPanel[hidden], #livePacer[hidden], #liveOpponentSix[hidden], #setNav[hidden] { display: none; }
 .analysisLinks { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
 .analysisLinks a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 .8rem; color: var(--text); background: var(--control); border: 1px solid var(--edge); border-radius: .65rem; }
 .analysisLinks a:focus-visible { outline: 3px solid #9ed0ff; }
@@ -91,12 +91,99 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 #opponentLineupCourt .tacticPlayer { touch-action: manipulation; transition: background-color .12s ease; }
 #opponentLineupCourt .tacticPlayer:active { transform: translate(-50%, -50%); }
 .courtOrient.courtBaseline { justify-content: center; }
-@media (min-width: 950px) and (orientation: landscape) {
-  #flow:has(.rallyTools) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(8rem, 14vw, 11rem); column-gap: .85rem; }
-  #flow:has(.rallyTools) > :not(.rallyTools) { grid-column: 1; }
-  #flow > .rallyTools { grid-area: 1 / 2 / span 4; grid-template-columns: 1fr; align-self: start; }
-  .receptionGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; margin-block: .4rem; }
-  .receptionGrid .row { grid-template-columns: minmax(7rem, 1fr) repeat(4, minmax(44px, 3.25rem)); margin: 0; }
+.receptionGrid .row:has(.reception-player) { display: block; }
+.reception-player { width: 100%; }
+.receptionGrades button { min-height: 48px; }
+.liveWorkspace { max-width: 72rem; }
+.liveWorkspace > * { min-width: 0; }
+.liveWorkspace #flow { min-height: 0; }
+.liveWorkspace #flow h2 { font-size: clamp(1.05rem, 2vw, 1.4rem); }
+.liveWorkspace .quickPoints { margin-block: .5rem; }
+.liveWorkspace .quickPoints button { color: var(--subtle); }
+.liveOpponentHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .65rem;
+}
+.liveOpponentHeading h2 { overflow-wrap: anywhere; margin: 0; font-size: 1rem; }
+.liveOpponentHeading span { color: var(--subtle); white-space: nowrap; font-size: .82rem; }
+.liveOpponentNet {
+  border-bottom: 2px solid rgb(255 235 215 / .75);
+  color: #ffdec4;
+  text-align: center;
+  font-size: .75rem;
+  padding-bottom: .3rem;
+}
+.liveOpponentCourt {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+  margin: 0;
+  border-radius: 0 0 .75rem .75rem;
+  list-style: none;
+  background: linear-gradient(160deg, #624347, #543947);
+}
+.liveCourtSlot {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 53px;
+  gap: .2rem;
+  border: 1px solid rgb(255 211 214 / .22);
+  border-radius: .55rem;
+  background: #472e3e;
+  font-variant-numeric: tabular-nums;
+}
+.liveCourtSlot small { color: #f0c4cb; font-size: .7rem; }
+.liveCourtSlot strong { font-size: .88rem; }
+.liveCourtSlot button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .15rem;
+  width: 100%;
+  min-width: 44px;
+  min-height: 51px;
+  padding: .2rem;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+}
+.liveCourtSlot button strong { font-size: .75rem; }
+.currentServerSlot { border-color: #ffbd94; background: #684536; }
+.currentServerSlot small { color: #ffe4c5; }
+.receptionGrid { margin-block: .55rem; }
+.receptionGrid:has([data-act^="pickReception|"]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .5rem;
+}
+.receptionGrid:has([data-act^="pickReception|"]) .row { display: block; margin: 0; }
+.receptionGrid [data-act^="pickReception|"] { width: 100%; min-height: 50px; }
+.scoutExtras summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  margin: auto;
+  color: var(--subtle);
+  cursor: pointer;
+  font-size: .84rem;
+}
+.scoutExtras summary::after { content: "▾"; margin-inline-start: .45rem; }
+.scoutExtras[open] summary::after { content: "▴"; }
+@media (min-width: 650px) {
+  .liveWorkspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(12rem, 25vw, 17rem);
+    gap: .7rem;
+    align-items: start;
+  }
+  .liveWorkspace > .card { margin: 0; }
+  .liveWorkspace > :is(#livePacer, #liveCourtPanel, #recent) { grid-column: 1 / -1; }
 }
 #liveCourtPanel summary { min-height: 44px; display: flex; align-items: center; gap: .5rem; cursor: pointer; }
 #liveCourtPanel summary::before { content: '▸'; }
@@ -111,6 +198,38 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .tactics-overlap { font-size: .88rem; color: #b7f4ce; }
 .tactics-overlap.invalid { color: #ffd1d5; }
 .tactics-overlap:empty { display: none; }
+.defenseDetails { position: relative; }
+.defenseDetails > summary {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: .3rem .7rem;
+  border: 1px solid var(--hairline);
+  border-radius: .65rem;
+  color: var(--subtle);
+  cursor: pointer;
+  font-size: .85rem;
+}
+.defenseOptionControls {
+  position: absolute;
+  top: calc(100% + .35rem);
+  left: 0;
+  z-index: 4;
+  display: grid;
+  gap: .4rem;
+  width: min(15rem, 66vw);
+  padding: .55rem;
+  border: 1px solid var(--edge);
+  border-radius: .9rem;
+  background: var(--panel);
+  box-shadow: 0 12px 30px rgb(6 13 29 / .35);
+}
+.defenseOptionControls .defenseScope { min-height: 44px; }
+.defenseActions:has(#tacticsDefenseResume) .defenseOptionControls { right: 0; left: auto; }
+.defenseInfo { display: flex; align-items: baseline; gap: .35rem .75rem; flex-wrap: wrap; margin-top: .35rem; text-align: left; }
+.defenseInfo > p { margin: 0; }
+.defenseInfo #tacticsOverlap { font-size: .79rem; }
+#tacticsCourt.defenseCourt .evv-court-instructions { margin: .35rem 0 0; font-size: .8rem; color: var(--subtle); }
 #tacticsCourt :is(.evv-player-name, .evv-court-orientation) { pointer-events: none; }
 #tacticsCourt :is(.evv-player-name, .evv-court-orientation) text {
   fill: #fff;
@@ -170,35 +289,23 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
   @media (min-width: 950px) and (min-height: 620px) and (orientation: landscape) {
     main:has(#tacticsCourt) { max-width: 78rem; padding-block: 4px; }
     main:has(#tacticsCourt) #setNav { margin-block: 4px; padding: 3px; }
-    #flow:has(#tacticsCourt) {
-      display: grid;
-      grid-template-columns: clamp(8rem, 13vw, 11rem) minmax(0, 1fr);
-      grid-template-rows: repeat(4, min-content) 1fr;
-      align-items: start;
-      gap: 6px 12px;
-      padding: 10px 12px;
-      margin-block: 4px;
-    }
-    #flow:has(#tacticsCourt) > :is(h2, .tactics-options, #tacticsInfo, #tacticsOverlap) {
-      grid-column: 1;
-      margin: 0;
-    }
+    #flow:has(#tacticsCourt) { padding: .65rem .8rem; margin-block: .35rem; }
+    #flow:has(#tacticsCourt) > h2 { margin: 0 0 .5rem; text-align: left; }
     #flow:has(#tacticsCourt) .tactics-options { gap: .45rem; }
-    #flow:has(#tacticsCourt) .tactics-options select { padding-inline: 5px; font-size: .79rem; }
+    #flow:has(#tacticsCourt) .tactics-options label { flex: 0 1 auto; min-width: 6.5rem; }
+    #flow:has(#tacticsCourt) .tactics-options select { padding-inline: 5px; font-size: .85rem; }
     #flow:has(#tacticsCourt) > .tacticActions {
-      grid-area: 5 / 1;
-      display: grid;
-      gap: 4px;
-      margin: 0;
+      justify-content: flex-start;
+      gap: .4rem;
+      margin: .55rem 0 0;
     }
-    #flow:has(#tacticsCourt) > .tacticActions button { padding: 4px; font-size: .79rem; }
+    #flow:has(#tacticsCourt) > .tacticActions button { flex: 0 1 auto; min-width: 0; padding-inline: .75rem; font-size: .84rem; }
     #tacticsCourt {
       --tactics-tools-width: clamp(7rem, 11vw, 9rem);
       --tactics-tools-gap: 10px;
-      grid-area: 1 / 2 / 6;
       width: 100%;
-      max-width: calc(56rem + var(--tactics-tools-width) + var(--tactics-tools-gap));
-      margin: 0 auto;
+      max-width: min(calc(63rem + var(--tactics-tools-width)), calc(200dvh - 2 * var(--game-header-height, 76px) - 230px + var(--tactics-tools-width)));
+      margin: .45rem auto;
     }
     #tacticsCourt .evv-court-board {
       grid-template-columns: minmax(0, 1fr) var(--tactics-tools-width);
@@ -222,6 +329,24 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
     }
     #tacticsCourt .evv-court-tools button { padding-inline: 7px; font-size: .79rem; }
     #tacticsCourt .evv-court-instructions { grid-area: 2 / 1; }
+    #flow:has(.defenseCourt) {
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr);
+      column-gap: .85rem;
+      align-items: center;
+    }
+    #flow:has(.defenseCourt) > * { grid-column: 1 / -1; }
+    #flow:has(.defenseCourt) > h2 { grid-column: 1; margin: 0; align-self: end; padding-bottom: .65rem; }
+    #flow:has(.defenseCourt) > .tactics-options { grid-column: 2; }
+    .defenseInfo { flex-wrap: nowrap; }
+    .defenseInfo > p { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .defenseInfo #tacticsOverlap { flex: 1 1 auto; }
+    #flow:has(.defenseCourt) > .defenseActions { margin: .4rem 0; }
+    #tacticsCourt.defenseCourt {
+      max-width: min(100%, calc(200dvh - 2 * var(--game-header-height, 76px) - 368px));
+    }
+    #tacticsCourt.defenseCourt .evv-court-board { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
+    #tacticsCourt.defenseCourt svg { --tactics-field-width: 100cqw; }
   }
 }
 
@@ -283,7 +408,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
   box-shadow: none;
   backdrop-filter: none;
 }
-.gameDock .bottom { padding-bottom: 0; }
+.gameDock .bottom { position: relative; grid-template-columns: repeat(4,minmax(0,1fr)); padding-bottom: 0; }
 .gameDock button {
   min-width: 0;
   min-height: 44px;
@@ -295,10 +420,20 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .gameDock .tabs button svg { width: 16px; height: 16px; color: #b6d4fb; }
 .gameDock .tabs button.active svg { color: #fff; }
 #extraActions {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 calc(100% + .4rem) auto;
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(5,minmax(0,1fr));
-  gap: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+  width: min(21rem, calc(100vw - 1rem));
+  max-height: 65dvh;
+  padding: .5rem;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: 1rem;
+  background: var(--panel);
+  box-shadow: 0 14px 36px rgb(6 13 29 / .4);
 }
 #extraActions[hidden] { display: none; }
 html {
@@ -318,8 +453,42 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
   overscroll-behavior: contain;
 }
 @media (max-width: 345px) {
-  .gameDock .tabs, .gameDock .bottom { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  #extraActions { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .gameDock .tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (min-width: 950px) and (min-height: 450px) and (orientation: landscape) {
+  :root { --rail-width: clamp(5.5rem, 8vw, 6.8rem); --rail-inset: .65rem; }
+  html { scroll-padding-bottom: .75rem; }
+  body { padding: 0 calc(var(--rail-width) + 2 * var(--rail-inset)) .75rem; }
+  .appHeader { margin-inline: calc(-1 * (var(--rail-width) + 2 * var(--rail-inset))); }
+  .gameDock {
+    position: static;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .gameDock .tabs, .gameDock .bottom {
+    position: fixed;
+    z-index: 9;
+    inset: calc(min(var(--game-header-height, 76px), 96px) + var(--rail-inset)) auto auto;
+    grid-template-columns: minmax(0, 1fr);
+    width: var(--rail-width);
+    margin: 0;
+    padding: .35rem;
+    gap: .35rem;
+    border: 1px solid var(--hairline);
+    border-radius: 1rem;
+    background: var(--glass);
+    box-shadow: 0 8px 26px rgb(6 13 29 / .22);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+  .gameDock .tabs { left: max(var(--rail-inset), env(safe-area-inset-left)); }
+  .gameDock .bottom { right: max(var(--rail-inset), env(safe-area-inset-right)); }
+  .gameDock .tabs button { min-height: 48px; }
+  #extraActions { inset: 0 calc(100% + .5rem) auto auto; }
 }
 @supports not (backdrop-filter: blur(1px)) {
   .appHeader, .gameDock, .card, .modalbox { background: var(--panel); }

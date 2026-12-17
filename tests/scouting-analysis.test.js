@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { summarize, setterStats, opponentAttacks, opponentAttackLeader, blockStats } = require('../scouting-analysis.js');
+const { summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats } = require('../scouting-analysis.js');
 
 const evv = (type, fields = {}) => ({ side: 'EVV', type, ...fields });
 const opponent = (type, fields = {}) => ({ side: 'Gegner', type, ...fields });
@@ -81,23 +81,65 @@ test('K3 erfasst Gegenangriffe separat vom Rallyestart und zählt keinen Dankeba
 
 test('Gegnerangriffe behalten Weg, Rotation und belegte Spieler-ID; Blocks zählen einmal', () => {
   const rallies = [
-    { ...entry([opponent('Attack', { route: 'IV', playerId: 'opp-4', player: '#11', result: 'KILL' })]), opponentRotation: 3 },
-    entry([opponent('Attack', { route: 'III', result: 'BLOCK' }), evv('Block', { player: 'arthur', result: 'BLOCK' })]),
-    entry([attack('IV', 'BLOCK_TOUCH'), opponent('BlockTouch')]),
+    { ...entry([opponent('Attack', { route: 'IV', setTarget: 'II', targetZone: 7, playerId: 'opp-4', player: '#11', result: 'KILL' })]), opponentRotation: 3 },
+    entry([opponent('Attack', { route: 'III', setTarget: 'III', result: 'BLOCK' }), evv('Block', { player: 'arthur', result: 'BLOCK' })]),
+    entry([attack('IV', 'BLOCK_TOUCH'), opponent('Block', { playerId: 'opp-4', player: '#11', result: 'TOUCH' }), opponent('Defense', { quality: 'D1' })]),
   ];
   const opponents = opponentAttacks(rallies);
   assert.deepEqual(opponents.map(({ playerId, route, rotation, point, blocked }) => [playerId, route, rotation, point, blocked]),
     [['opp-4', 'IV', 3, true, false], [null, 'III', undefined, false, true]]);
   assert.deepEqual(blockStats(rallies), {
-    own: [{ player: 'arthur', points: 1, touches: 0, tooled: 0 }],
-    away: { points: 0, touches: 1, tooled: 0 },
+    own: [{ player: 'arthur', playerId: 'arthur', points: 1, touches: 0, tooled: 0, playable: 0 }],
+    away: { points: 0, touches: 1, tooled: 0, playable: 1 },
+    awayPlayers: [{ player: '#11', playerId: 'opp-4', points: 0, touches: 1, tooled: 0, playable: 1 }],
   });
+  assert.deepEqual([opponents[0].setTarget, opponents[0].targetZone], ['II', 7]);
   const legacy = opponentAttacks([{
     event: 'OpponentAttack', result: 'KILL', opponentRotation: 2,
     chain: [opponent('AttackResult', { result: 'DEFENDED' }), opponent('Set', { target: 'II' })],
   }]);
-  assert.deepEqual(legacy.map(({ route, playerId, point }) => [route, playerId, point]),
-    [['Unbekannt', null, false], ['II', null, true]]);
+  assert.deepEqual(legacy.map(({ route, setTarget, playerId, point }) => [route, setTarget, playerId, point]),
+    [['Unbekannt', null, null, false], ['Unbekannt', 'II', null, true]]);
+});
+
+test('Aufschlag bleibt einmalig und bewertet nur eine belegte Annahme der Gegenseite', () => {
+  const rallies = [
+    entry([evv('Serve', { player: 'janik', result: 'IN' }), evv('Serve', { player: 'johann', result: 'ACE' }),
+      opponent('Reception', { playerId: 'opp-2', player: '#17', quality: 'A0' })], 'EVV', true),
+    entry([opponent('Serve', { playerId: 'opp-2', result: 'ERROR', serveError: 'NET' })]),
+    entry([opponent('Serve', { playerId: 'opp-2', result: 'ACE', serveTargetZone: 4 })], 'Gegner'),
+    { chain: [opponent('Reception', { quality: 'A2' })], event: 'Serve', server: 'johann', serve: 'IN', phase: 'K2' },
+    entry([], 'EVV', true),
+  ];
+  assert.deepEqual(serveAttempts(rallies).map(({playerId,result,quality,receiverId,serveError,serveTargetZone})=>
+    [playerId,result,quality,receiverId,serveError,serveTargetZone]), [
+    ['janik','IN','A0','opp-2',null,null],['opp-2','ERROR',null,null,'NET',null],
+    ['opp-2','ACE',null,null,null,4],['johann','IN','A2',null,null,null],
+  ]);
+});
+
+test('Annahme nutzt aufgezeichnete Identität, Platz und Rotation, lässt Altangaben offen und zählt nur einen Sideout', () => {
+  const rallies = [
+    { ...entry([
+      opponent('Serve', { playerId: 'opp-2', player: '#8', result: 'IN', serveTargetZone: 5 }),
+      evv('Reception', { playerId: 'amar', player: 'amar', position: 5, rotation: 2, role: 'L', quality: 'A2' }),
+      evv('Reception', { player: 'johann', position: 1, rotation: 2, role: 'Z', quality: 'A3' }),
+    ], 'EVV'), set: 2, rotation: 6 },
+    { ...entry([
+      evv('Serve', { playerId: 'johann', player: 'johann', result: 'ACE' }),
+      opponent('Reception', { playerId: 'opp-4', player: '#12', position: 4, rotation: 3, role: 'AA', contactZone: 2, quality: 'A0' }),
+    ], 'EVV', true), set: 2, opponentRotation: 6 },
+    { event: 'OpponentReception', receiver: '#12', reception: 'A1', phase: 'K2', winner: 'Gegner', opponentRotation: 5 },
+    { chain: [evv('Reception', { player: 'dirk', quality: 'A1' })] },
+  ];
+  const rows = receptionAttempts(rallies);
+  assert.deepEqual(rows.map(({ side, playerId, player, position, rotation, role, contactZone, quality, sideout, serve }) =>
+    [side, playerId, player, position, rotation, role, contactZone, quality, sideout, serve?.playerId]), [
+    ['EVV', 'amar', 'amar', 5, 2, 'L', null, 'A2', true, 'opp-2'],
+    ['Gegner', 'opp-4', '#12', 4, 3, 'AA', 2, 'A0', false, 'johann'],
+    ['Gegner', null, '#12', null, null, null, null, 'A1', true, undefined],
+    ['EVV', 'dirk', 'dirk', null, null, null, null, 'A1', null, undefined],
+  ]);
 });
 
 test('Gegnerhinweis nutzt aktuelle Spieler-IDs und weist Punktgleichstand aus', () => {
@@ -123,7 +165,7 @@ test('Gegnerhinweis nutzt aktuelle Spieler-IDs und weist Punktgleichstand aus', 
 test('Gegner-Rotation wird nach einer neuen Startsechs nur im laufenden Satz bewertet', () => {
   const active = [{ id: 'opp-4', number: '42' }, { id: 'opp-7', number: '57' }];
   const hit = (set, playerId, route) => ({
-    ...entry([opponent('Attack', { playerId, route, result: 'KILL' })], 'Gegner'), set, opponentRotation: 1,
+    ...entry([opponent('Attack', { playerId, route, setTarget: route, result: 'KILL' })], 'Gegner'), set, opponentRotation: 1,
   });
   const rallies = [
     hit(1, 'opp-4', 'IV'), hit(1, 'opp-4', 'IV'), hit(1, 'opp-4', 'IV'), hit(1, 'opp-4', 'IV'),

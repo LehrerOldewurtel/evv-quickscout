@@ -47,7 +47,9 @@ test('iPad landscape keeps live buttons and opponent board touch targets reachab
     const unobstructed = await page.evaluate(() => {
       const tabs = document.querySelector('.tabs').getBoundingClientRect();
       const bottom = document.querySelector('.bottom').getBoundingClientRect();
-      const dockTop = Math.min(tabs.top, bottom.top);
+      const field = document.getElementById('flow').getBoundingClientRect();
+      const opponent = document.getElementById('liveOpponentSix').getBoundingClientRect();
+      const rails = tabs.right <= field.left && bottom.left >= opponent.right;
       const target = (selector, limit) => {
         const element = document.querySelector(selector);
         if (!element) return { selector, available: false };
@@ -61,16 +63,18 @@ test('iPad landscape keeps live buttons and opponent board touch targets reachab
       const fieldActions = ['[data-act="quick|EVV"]', '[data-act="quick|Gegner"]'];
       const reception = [...document.querySelectorAll('.receptionGrid button')];
       const receptionActions = reception.map(button => `[data-act="${button.dataset.act}"]`);
-      const dockActions = ['[data-tab="rally"]', '[data-tab="opponent"]', '#undo', '#scoreFix', '#substitute', '#timeout', '#moreActions'];
+      const dockActions = ['[data-tab="rally"]', '[data-tab="opponent"]', '#undo', '#substitute', '#timeout', '#moreActions'];
       return {
-        width: innerWidth, contentWidth: document.documentElement.scrollWidth,
+        width: innerWidth, contentWidth: document.documentElement.scrollWidth, rails,
         actions: [
-          ...[...fieldActions, ...receptionActions].map(selector => target(selector, dockTop)),
+          ...[...fieldActions, ...receptionActions].map(selector => target(selector, innerHeight)),
           ...dockActions.map(selector => target(selector, innerHeight)),
         ],
       };
     });
     assert.equal(unobstructed.contentWidth, unobstructed.width, phase + ' scrolls horizontally');
+    assert.ok(unobstructed.rails, phase + ' game controls cover the field');
+    assert.equal(await page.locator('#liveOpponentSix .liveCourtSlot').count(), 6);
     for (const { available, ...geometry } of unobstructed.actions) {
       assert.ok(available, `${phase} ${geometry.selector} is obscured or undersized: ${JSON.stringify(geometry)}`);
     }
@@ -84,12 +88,12 @@ test('iPad landscape keeps live buttons and opponent board touch targets reachab
     const opponent = stored.st.teams.Gegner;
     const playerId = opponent.lineup[3];
     opponent.players[playerId].number = '42';
-    stored.st.rallies.at(-1).chain = [{ side: 'Gegner', type: 'Attack', result: 'KILL', route: 'IV', playerId, player: '#42' }];
+    stored.st.rallies.at(-1).chain = [{ side: 'Gegner', type: 'Attack', result: 'KILL', setTarget: 'III', route: 'IV', playerId, player: '#42' }];
     localStorage.setItem('evvQuickScoutV2', JSON.stringify(stored));
   });
   await page.reload();
   const attackHint = page.locator('[data-matchplan-opponent]');
-  assert.match(await attackHint.innerText(), /#42 · meiste Angriffspunkte\s+Match · 1\/1 Punkte · IV 1\/1 · kleines n/);
+  assert.match(await attackHint.innerText(), /#42 · P[1-6] · meiste Angriffspunkte\s+Match · 1\/1 Punkte · IV 1\/1 · kleines n/);
   assert.equal(await page.locator('[data-matchplan-current="k2"]').isVisible(), true);
   assert.equal(await page.locator('.receptionGrid .row').count(), 5);
   await checkLiveLayout('K1');

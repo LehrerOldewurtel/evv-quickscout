@@ -238,7 +238,10 @@ for (const setStart of [null, { rot: 6 }]) {
    field("nsR" + i).value = roles[id];
   });
   field("nsRot").value = "4";
-  field("nsSrv").onclick();
+  field("nsRot").onchange();
+  field("nsServeChoice").value="EVV";
+  field("nsServeChoice").onchange();
+  field("nsStart").onclick();
   const next = api.state();
   assert.equal(next.set, 2);
   assert.equal(next.setStart.serving, true);

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { normalize, parseCurve, scorePacer, rateStatus, startPhase, rotationRates } = require('../matchplan.js');
+const { normalize, parseCurve, scorePacer, rateStatus, startPhase, rotationRates, lossGroups, unforcedErrors, observedServePlan } = require('../matchplan.js');
 
 test('Punktestand-Pacer interpoliert, hält den letzten Stützpunkt und zeigt die Abweichung', () => {
   const config = { curve: [[0, 0], [5, 8], [10, 13]] };
@@ -56,4 +56,28 @@ test('Rotationsampel nimmt belegte Rallyes derselben Rotation und unterscheidet 
     { rotation: 2, servingBefore: false, winner: '?' },
   ] };
   assert.deepEqual(rotationRates(match), { k1: { count: 1, total: 2 }, k2: { count: 1, total: 2 } });
+});
+
+test('Abbruchketten zählen verlorene Ballwechsel einmal und Eigenfehler nur wie dokumentiert', () => {
+  const first = { set: 2, servingBefore: false, evvSetterPosition: 2, winner: 'Gegner', chain: [
+    { type: 'Reception', side: 'EVV', quality: 'A0' }, { type: 'Attack', side: 'EVV', result: 'ERROR' },
+  ] };
+  const quick = { ...first, event: 'Quick', chain: [] };
+  const opponentServeError = { ...first, winner: 'EVV', unforcedErrorSide: 'Gegner', chain: [{ side: 'Gegner', type: 'Serve', result: 'ERROR', serveError: 'NET' }] };
+  const ownServeError = { set: 2, servingBefore: true, evvSetterPosition: 1, winner: 'Gegner', unforcedErrorSide: 'EVV', chain: [{ side: 'EVV', type: 'Serve', result: 'ERROR', serveError: 'OUT' }] };
+  const rallies = [first, quick, opponentServeError, ownServeError];
+  const groups = lossGroups(rallies);
+  assert.deepEqual(groups.map(group => [group.set, group.phase, group.position, group.total, group.losses.map(loss => loss.label)]), [
+    [2, 'K1', 2, 3, ['EVV-Angriffsfehler', 'Abschluss offen']], [2, 'K2', 1, 1, ['EVV-Aufschlagfehler']],
+  ]);
+  assert.deepEqual(unforcedErrors(rallies), { EVV: { count: 1, total: 3 }, Gegner: { count: 1, total: 1 } });
+});
+
+test('Aufschlagziel unterscheidet Identität, offene Empfänger und bewertete Annahmen', () => {
+  const serves = [
+    { side: 'EVV', receiver: '#10', receiverId: 'target', quality: 'A0' },
+    { side: 'EVV', receiver: '#7', receiverId: 'other', quality: 'A1' },
+    { side: 'EVV', receiver: '#7' }, { side: 'EVV' }, { side: 'Gegner', receiver: '#7', quality: 'A1' },
+  ];
+  assert.deepEqual(observedServePlan(serves, { serveTargetNumber: '07' }, 'target'), { number: '7', count: 2, total: 4, unknown: 1, weak: 1, rated: 1 });
 });

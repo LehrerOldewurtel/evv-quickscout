@@ -79,3 +79,26 @@
 }
 .matchplan-check input { width: 1.25rem; min-height: 0; }
 .matchplan-form-status:empty { display: none; }
+.timeoutAnalysis { display: grid; gap: .75rem; margin-block: .9rem; }
+.timeoutAnalysis > section { padding: .8rem; border: 1px solid var(--edge); border-radius: .75rem; }
+.timeoutAnalysis section > h3 { margin-top: 0; }
+.timeoutAnalysis > section > p { margin: .45rem 0; }
+.timeoutRoutes { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .65rem; }
+.timeoutRoutes button, .timeoutAnalysis summary, .lossReport summary { min-height: 44px; }
+.timeoutAnalysis summary, .lossReport summary { align-content: center; cursor: pointer; }
+.lossReport { text-align: left; }
+.lossReport details { padding: .1rem .25rem; border-bottom: 1px solid var(--edge); }
+.reportScope { margin-block: .5rem; font-weight: 650; color: var(--text); }
+.analysisDate { display: inline-flex; gap: .5rem; align-items: center; }
+.analysisDate input { width: auto; }
+.analysisTools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.receptionFilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .35rem .65rem; }
+.receptionFilters label { min-width: 0; margin-bottom: .2rem; }
+.scoutingTotals { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: .35rem 1rem; text-align: left; }
+.scoutingTotals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.mark.shotHome { background: #1754ac; }
+.mark.shotAway { background: #a63a5c; }
+.mark.shotUnknown { background: #436581; }
+.mark.shotServe { border-radius: 2px; }
+.mark.shotRoute { display: grid; place-items: center; width: 25px; height: 25px; color: white; border-radius: 3px; transform: translate(-50%, -50%) rotate(45deg); }
+.mark.shotRoute > span { transform: rotate(-45deg); font-size: .73rem; font-weight: 750; }
