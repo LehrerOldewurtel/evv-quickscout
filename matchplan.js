@@ -114,9 +114,11 @@
     const config = normalize(options.config);
     const { match } = options;
     const raw = summarize(options);
-    const displayedRates = Object.fromEntries(Object.entries(RATE_FIELDS).map(([key]) => (
-      [key, rateStatus(raw[key] || EMPTY_RATE, config.rates[key], config.minSample)]
+    const ratesFor = values => Object.fromEntries(Object.keys(RATE_FIELDS).map(key => (
+      [key, rateStatus(values[key] || EMPTY_RATE, config.rates[key], config.minSample)]
     )));
+    const displayedRates = ratesFor(raw);
+    const liveRates = options.liveMetrics ? ratesFor(options.liveMetrics) : displayedRates;
     const pacer = scorePacer(match, config);
     const rotation = rotationRates(match);
     const rk1 = rateStatus(rotation.k1, config.rates.k1, config.minSample);
@@ -125,11 +127,40 @@
     if (rk1.status !== 'neutral' && rk2.status !== 'neutral') {
       rotationStatus = [rk1.status, rk2.status].includes('below') ? 'below' : 'reached';
     }
-    return { config, pacer, displayedRates, rk1, rk2, rotationStatus };
+    return { config, pacer, displayedRates, liveRates, rk1, rk2, rotationStatus };
   }
 
   function statusLabel(status) {
     return { reached: 'Ziel erreicht', below: 'Unter Ziel', neutral: 'Ohne Einstufung' }[status];
+  }
+
+  function liveHint(match, config, rates) {
+    const opening = startPhase(match, config);
+    if (match.set === 1 && opening.status === 'below' && Math.max(match.e, match.o) <= opening.startAt + 3) {
+      const [evv, opponent] = opening.checkpoint;
+      return {
+        key: 'opening', status: 'below', title: 'Startziel verfehlt',
+        value: `${evv}:${opponent} · Ziel: ${opening.startLead} Punkte Vorsprung`,
+      };
+    }
+    const keys = [match.serving ? 'k2' : 'k1', match.serving ? 'k1' : 'k2', 'middlePlus', 'attackKill', 'freeBallKill'];
+    const below = keys.find(key => rates[key].status === 'below');
+    const early = keys.find(key => rates[key].total >= 2 && rates[key].status === 'neutral' && rates[key].percent < config.rates[key]);
+    const key = below || early;
+    if (!key) return null;
+    const { percent, count, total } = rates[key];
+    return {
+      key, status: below ? 'below' : 'neutral',
+      title: `${RATE_FIELDS[key][0]} · ${below ? 'unter Ziel' : 'früher Hinweis'}`,
+      value: `Satz ${match.set} · ${count}/${total} · ${displayPercent(percent)} bei Soll ${config.rates[key]} %${below ? '' : ` · kleine Stichprobe (${total}/${config.minSample})`}`,
+    };
+  }
+
+  function opponentLeaderText(leader, set) {
+    const scope = leader.rotation ? `S${set} · Gegner-R${leader.rotation}` : 'Match';
+    const title = `#${leader.number} · ${leader.tied > 1 ? `gleichauf (${leader.tied})` : 'meiste Angriffspunkte'}`;
+    const route = leader.route ? `${leader.route.name} ${leader.route.points}/${leader.route.attempts}` : 'Weg offen';
+    return { title, value: `${scope} · ${leader.points}/${leader.attempts} Punkte · ${route}${leader.attempts < 3 ? ' · kleines n' : ''}` };
   }
 
   function mountLive(root, options) {
@@ -137,20 +168,41 @@
       root.replaceChildren();
       return;
     }
-    const { pacer, displayedRates, rk1, rk2, rotationStatus } = cards(options);
+    const { config, pacer, displayedRates, liveRates, rk1, rk2, rotationStatus } = cards(options);
+    const { match } = options;
+    const expanded = root.querySelector('.matchplan-live-details')?.open;
+    const hint = match.setEnded ? null : liveHint(match, config, liveRates);
+    const k2 = liveRates.k2;
+    const k2Label = hint?.key === 'k2' ? hint.title : 'K2 · Aufschlag';
+    const k2Sample = k2.total < config.minSample ? ` · n=${k2.total}/${config.minSample}` : '';
+    const k2Text = `Satz ${match.set} · Ist ${rateText(k2)} · Soll ${config.rates.k2} %${k2Sample}`;
+    const opponent = options.opponentLeader && opponentLeaderText(options.opponentLeader, match.set);
+    const scoreStatus = match.setEnded ? 'neutral' : pacer.status;
+    const scoreText = match.setEnded ? `${match.e}:${match.o} · Satz beendet` : pacerText(pacer);
+    const scoreLabel = match.setEnded || pacer.difference == null ? 'Satzstand' :
+      pacer.difference < 0 ? `${-pacer.difference} ${pacer.difference === -1 ? 'Punkt' : 'Punkte'} unter Soll` : 'Im Soll';
     const entries = [
-      ['score', 'Punktestand · Ist/Soll', pacerText(pacer), pacer.status],
       ['k1', 'K1', rateText(displayedRates.k1), displayedRates.k1.status],
       ['k2', 'K2', rateText(displayedRates.k2), displayedRates.k2.status],
       ['middlePlus', 'Mitte A+', rateText(displayedRates.middlePlus), displayedRates.middlePlus.status],
+      ['attackKill', 'Angriffspunkt', rateText(displayedRates.attackKill), displayedRates.attackKill.status],
       ['freeBallKill', 'Dankeball', rateText(displayedRates.freeBallKill), displayedRates.freeBallKill.status],
-      ['rotation', `Rotation R${options.match.rot}`, `K1 ${rk1.count}/${rk1.total} · K2 ${rk2.count}/${rk2.total}`, rotationStatus],
+      ['rotation', `Rotation R${match.rot}`, `K1 ${rk1.count}/${rk1.total} · K2 ${rk2.count}/${rk2.total}`, rotationStatus],
     ];
-    root.innerHTML = `<div class="matchplan-live" aria-label="Matchplan live">${entries.map(([key, label, value, status]) => (
-      `<button type="button" class="matchplan-${status}" data-matchplan-detail="${key}" aria-label="${label} ${value}. ${statusLabel(status)}. Details öffnen."><b>${label}</b><span>${value}</span></button>`
-    )).join('')}</div>`;
-    for (const button of root.querySelectorAll('[data-matchplan-detail]')) {
-      button.onclick = () => options.onDetails?.(button.dataset.matchplanDetail);
+    const button = (key, label, value, status, target = 'detail') =>
+      `<button type="button" class="matchplan-${status}" data-matchplan-${target}="${key}" aria-label="${label}. ${value}. Details öffnen."><b>${label}</b><span>${value}</span></button>`;
+    root.innerHTML = `<div class="matchplan-live-status" aria-label="Matchplan live">
+      ${button('score', `Matchplan · ${scoreLabel}`, scoreText, scoreStatus)}
+      ${button('k2', k2Label, k2Text, k2.status, 'current')}
+      ${hint && hint.key !== 'k2' ? button(hint.key, hint.title, hint.value, hint.status, 'hint') : ''}
+      ${opponent ? button('opponent', opponent.title, opponent.value, 'neutral', 'opponent') : ''}
+      <details class="matchplan-live-details"${expanded ? ' open' : ''}><summary>Quoten und Rotation</summary>
+        <div class="matchplan-live">${entries.map(entry => button(...entry)).join('')}</div>
+      </details>
+    </div>`;
+    for (const button of root.querySelectorAll('button')) {
+      const { matchplanDetail, matchplanHint, matchplanCurrent, matchplanOpponent } = button.dataset;
+      button.onclick = () => options.onDetails?.(matchplanDetail || matchplanHint || matchplanCurrent || matchplanOpponent);
     }
   }
 
@@ -165,12 +217,14 @@
   }
 
   function mount(root, options) {
-    const { config, pacer, displayedRates, rk1, rk2, rotationStatus } = cards(options);
+    const { config, pacer, displayedRates, liveRates, rk1, rk2, rotationStatus } = cards(options);
     const opening = startPhase(options.match, config);
+    const opponent = options.opponentLeader && opponentLeaderText(options.opponentLeader, options.match.set);
     const metricRows = Object.entries(displayedRates).map(([key, rate]) => {
       const detail = key === 'middlePlus' ? ` · Soll ${number.format(rate.expected)} Zuspiele` : '';
       const assessment = rate.status === 'neutral' ? `Kleine Stichprobe (unter ${config.minSample})` : statusLabel(rate.status);
-      return `<tr data-matchplan-section="${key}" tabindex="-1"><th scope="row">${RATE_FIELDS[key][0]}</th><td>${rateText(rate)}${detail}</td><td>${config.rates[key]} %</td><td class="matchplan-${rate.status}">${assessment}</td></tr>`;
+      const currentSet = options.liveMetrics ? `<td>${rateText(liveRates[key])}</td>` : '';
+      return `<tr data-matchplan-section="${key}" tabindex="-1"><th scope="row">${RATE_FIELDS[key][0]}</th>${currentSet}<td>${rateText(rate)}${detail}</td><td>${config.rates[key]} %</td><td class="matchplan-${rate.status}">${assessment}</td></tr>`;
     }).join('');
     const openingScore = opening.checkpoint ? opening.checkpoint.join(':') : 'Ausstehend in der Rallyehistorie';
     const firstResult = opening.firstSetWon == null ? 'ausstehend' : opening.firstSetWon ? 'erreicht' : 'verfehlt';
@@ -178,13 +232,13 @@
       `<label>${RATE_FIELDS[key][0]} (%)<input type="number" name="${key}" min="0" max="100" value="${target}" required></label>`
     )).join('');
     root.innerHTML = `<section class="matchplan-panel">
-      <p>Den Gegner schwindlig spielen!</p>
       <div class="matchplan-scores">
         <section data-matchplan-section="score" tabindex="-1"><h3>Punktestand · Ist/Soll</h3><p class="matchplan-${pacer.status}">${options.match.started ? pacerText(pacer) : 'Spiel ausstehend'}</p></section>
-        <section><h3>Startphase · Satz 1</h3><p class="matchplan-${opening.status}">${openingScore}</p><small>Ziel: mindestens ${config.startLead} Punkte Vorsprung beim ersten in der Rallyehistorie erfassten Spielstand ab ${config.startAt} Punkten eines Teams.</small>${config.aimFirstSet ? `<p>Satzgewinn · ${firstResult}</p>` : ''}</section>
+        <section data-matchplan-section="opening" tabindex="-1"><h3>Startphase · Satz 1</h3><p class="matchplan-${opening.status}">${openingScore}</p><small>Ziel: mindestens ${config.startLead} Punkte Vorsprung beim ersten in der Rallyehistorie erfassten Spielstand ab ${config.startAt} Punkten eines Teams.</small>${config.aimFirstSet ? `<p>Satzgewinn · ${firstResult}</p>` : ''}</section>
         <section data-matchplan-section="rotation" tabindex="-1"><h3>Rotation R${options.match.rot} · Satz ${options.match.set}</h3><p class="matchplan-${rotationStatus}">K1 ${rateText(rk1)} · K2 ${rateText(rk2)}</p><small>${rotationStatus === 'neutral' ? 'Kleine Stichprobe in mindestens einer Phase' : statusLabel(rotationStatus)}</small></section>
       </div>
-      <table class="statsTable"><thead><tr><th scope="col">Kennzahl · Match</th><th scope="col">Ist</th><th scope="col">Soll</th><th scope="col">Status</th></tr></thead><tbody>${metricRows}</tbody></table>
+      ${opponent ? `<section data-matchplan-section="opponent" tabindex="-1"><h3>Gegnerangriff · aktuelle Sechs</h3><p><strong>${opponent.title}</strong> · ${opponent.value}</p></section>` : ''}
+      <div class="tableScroll"><table class="statsTable"><thead><tr><th scope="col">Kennzahl</th>${options.liveMetrics ? `<th scope="col">Satz ${options.match.set}</th>` : ''}<th scope="col">Match</th><th scope="col">Soll</th><th scope="col">Status · Match</th></tr></thead><tbody>${metricRows}</tbody></table></div>
       <form class="matchplan-form">
         <h3>Trainerziele bearbeiten</h3>
         <label>Zielkurve als Paare „Gegner:EVV“ (Normsatz)<input name="curve" value="${curveText(config.curve)}" aria-describedby="matchplan-curve-help" required></label>

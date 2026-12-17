@@ -80,22 +80,47 @@ function mount(root, options = {}) {
    return `<circle class="evv-arrow-handle" data-arrow="${esc(arrow.id)}" data-handle="${end}" cx="${xy.x}" cy="${xy.y}" r="16"/>`;
   }).join("");
  }
+ function labelAbove(player, current, xy, name, rotated) {
+  const y = rotated ? xy.x : xy.y;
+  const height = rotated ? WIDTH : HEIGHT;
+  if (y + 43 > height) return true;
+  if (y < 43) return false;
+  const halfWidth = name.length * 5 + 6;
+  const overlaps = side => [...players.values()].some(other => {
+   if (other === player) return false;
+   const point = svgPoint(fieldPoint(playerHalf(other, current), other.team));
+   const dx = Math.abs(rotated ? point.y - xy.y : point.x - xy.x);
+   const dy = (rotated ? point.x - xy.x : point.y - xy.y) - side * 33;
+   return Math.hypot(Math.max(0, dx - halfWidth), Math.max(0, Math.abs(dy) - 10)) < 24;
+  });
+  return overlaps(1) && !overlaps(-1);
+ }
  function playerMarkup(player, current) {
   const xy = svgPoint(fieldPoint(playerHalf(player, current), player.team));
   const className = player.team === "EVV" ? "evv-home-player" : "evv-away-player";
   const number = esc(player.number || "?");
   const jerseyText = String(player.number || "?").replace(/^#/, "");
-  const label = `${player.team} ${number}${player.libero ? " Libero" : ""}`;
+  const name = player.team === "EVV" ? String(player.name || "").trim() : "";
+  const role = player.team === "Gegner" && player.role !== "?" && !player.libero ? player.role : "";
+  const caption = options.labelPlayers ? (name.split(/\s+/)[0] || role || "") : "";
+  const nameClass = caption
+   ? ["evv-player-name", labelAbove(player, current, xy, caption, false) ? "name-above-vertical" : "",
+     labelAbove(player, current, xy, caption, true) ? "name-above-horizontal" : ""].join(" ")
+   : "";
+  const label = [player.team, number, esc(name || role), player.libero ? "Libero" : ""].filter(Boolean).join(" ");
   const interactive = editor || options.onPlayerSelect;
   return `<g class="evv-court-player ${className}" data-player="${esc(playerKey(player))}" transform="translate(${xy.x},${xy.y})" ${interactive ? `tabindex="0" role="button" aria-label="${label}"` : ""}>
   <circle class="evv-player-hit" r="28"/><circle class="evv-player-disc" r="23"/><text dominant-baseline="central" text-anchor="middle" class="${jerseyText.length > 3 ? "evv-jersey-small" : ""}">${esc(jerseyText)}</text>
-  ${player.libero ? '<text x="21" y="-17" class="evv-libero-label">L</text>' : ""}</g>`;
+  ${player.libero ? '<text x="21" y="-17" class="evv-libero-label">L</text>' : ""}
+  ${caption ? `<g class="${nameClass}" aria-hidden="true"><text x="0" y="40" text-anchor="middle">${esc(caption)}</text></g>` : ""}</g>`;
  }
+ const teamLabels = options.labelPlayers ? '<g class="evv-court-orientation" aria-hidden="true"><g transform="translate(24 840)"><text class="evv-court-home-label" text-anchor="middle">EVV</text></g><g transform="translate(24 60)"><text class="evv-court-away-label" text-anchor="middle">Gegner</text></g></g>' : "";
  function draw(current = drawing) {
   const active = current.arrows.find(arrow => arrow.id === selected);
   const focus = svg.contains(document.activeElement) ? document.activeElement.dataset : null;
   svg.innerHTML = `<defs>${Object.keys(TYPES).map(type => `<marker class="evv-arrow-${type}" id="${key}-${type}" viewBox="0 0 15 14" refX="13" refY="7" markerWidth="15" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 15 7 L 0 14 Z"/></marker>`).join("")}</defs>
   <rect class="evv-court-surface" x="1" y="1" width="448" height="898"/><path class="evv-court-markings" d="M 1 300 H 449 M 1 600 H 449"/><path class="evv-court-net" d="M 1 450 H 449"/>
+  ${teamLabels}
   ${preview.map(a => arrowMarkup(a, true)).join("")}
   ${current.arrows.map(a => arrowMarkup(a, false)).join("")}
   ${[...players.values()].map(p => playerMarkup(p, current)).join("")}

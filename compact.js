@@ -1,24 +1,42 @@
-(function(){"use strict";
-const head=document.querySelector('.appHeader'),line=document.getElementById('compactLineups'),dock=document.querySelector('.bottom'),more=document.getElementById('moreActions');
-if(!head||!line||!dock||!more)return;
-line.addEventListener('click',()=>{const open=head.classList.toggle('lineupsExpanded');line.setAttribute('aria-expanded',String(open));line.textContent=open?'Aufstellung ausblenden ▴':'Aufstellung anzeigen ▾';});
-more.addEventListener('click',()=>{const open=dock.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));more.textContent=open?'Weniger ×':'Mehr ⋯';});
-const tabs=document.querySelector('.tabs');
-if(tabs){
-  const measure=()=>{
-    document.documentElement.style.setProperty('--action-dock-height',`${dock.offsetHeight}px`);
-    document.documentElement.style.setProperty('--view-dock-height',`${tabs.offsetHeight}px`);
-    document.documentElement.style.setProperty('--game-header-height',`${head.offsetHeight}px`);
-  };
-  measure();
-  if(typeof ResizeObserver==='function'){
-    const observer=new ResizeObserver(measure);
-    observer.observe(dock);
-    observer.observe(tabs);
-    observer.observe(head);
-  }else{
-    window.addEventListener('resize',measure);
-    more.addEventListener('click',measure);
+(function () {
+  "use strict";
+  const header = document.querySelector(".appHeader");
+  const lineupToggle = document.getElementById("compactLineups");
+  const dock = document.querySelector(".gameDock");
+  const views = dock.querySelector(".tabs");
+  const more = document.getElementById("moreActions");
+  const extraActions = document.getElementById("extraActions");
+
+  lineupToggle.addEventListener("click", () => {
+    const expanded = header.classList.toggle("lineupsExpanded");
+    lineupToggle.setAttribute("aria-expanded", String(expanded));
+    lineupToggle.textContent = expanded ? "Aufstellung ausblenden ▴" : "Aufstellung anzeigen ▾";
+  });
+
+  function showExtraActions(expanded) {
+    extraActions.hidden = !expanded;
+    more.setAttribute("aria-expanded", String(expanded));
+    more.textContent = expanded ? "Weniger ×" : "Mehr ⋯";
   }
-}
+  more.addEventListener("click", () => showExtraActions(extraActions.hidden));
+  views.addEventListener("click", event => {
+    if (!event.target.closest("[data-tab]")) return;
+    showExtraActions(false);
+    window.scrollTo(0, 0);
+  });
+
+  function measure() {
+    document.documentElement.style.setProperty("--game-dock-height", `${dock.offsetHeight}px`);
+    document.documentElement.style.setProperty("--game-header-height", `${header.offsetHeight}px`);
+  }
+  measure();
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    observer.observe(header);
+  } else {
+    window.addEventListener("resize", measure);
+    dock.addEventListener("click", measure);
+    lineupToggle.addEventListener("click", measure);
+  }
 })();
