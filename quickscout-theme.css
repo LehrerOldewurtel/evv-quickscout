@@ -498,6 +498,120 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
   button:not(.tacticPlayer):active { transform: none; }
 }
 
+#setup.guided-opening .startButtons { display: none; }
+#setup.guided-opening .opening-guide, #ssPriorFields:not([hidden]) {
+  margin-block: .65rem;
+  padding: .65rem .8rem;
+  border: 1px solid var(--hairline);
+  border-radius: .75rem;
+  background: var(--control);
+}
+#setup.guided-opening .opening-guide > :first-child, #ssPriorFields > :first-child { margin-block-start: 0; }
+#setup.guided-opening .opening-guide > :last-child, #ssPriorFields > :last-child { margin-block-end: 0; }
+#ssUseSchmidtScore, #ssStart { min-height: 44px; margin-block-start: .45rem; }
+#ssDraftStatus:not(:empty) { color: var(--subtle); }
+@media (max-width: 500px) {
+  #ssUseSchmidtScore, #ssStart { width: 100%; }
+}
+
+#modalBox:has(#nsServePreview) { width: min(100%, 66rem); scroll-padding-bottom: 5rem; }
+body:has(.modal:not(.hidden) #nsServePreview) #toast { pointer-events: none; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-court section { min-width: 0; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-court section::before {
+  content: attr(aria-label);
+  grid-column: 1 / -1;
+  color: #def0ff;
+  font-size: .73rem;
+  font-weight: 720;
+  text-align: center;
+}
+:is(#ssServePreview, #nsServePreview) .set-lineup-court section + section::before { color: #ffe0e4; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-marker {
+  min-width: 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+:is(#ssServePreview, #nsServePreview) .set-lineup-marker strong { font-size: clamp(.72rem, 1.65vw, .9rem); }
+:is(#ssServePreview, #nsServePreview) summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  color: var(--accent);
+}
+#nsServePreview > p { margin-block: .3rem; }
+#modalBox:has(#nsServePreview) :is(fieldset, .grid2 > section) { min-width: 0; }
+#modalBox:has(#nsServePreview) fieldset {
+  padding: .35rem .5rem .5rem;
+  border: 1px solid var(--hairline);
+  border-radius: .65rem;
+}
+#modalBox:has(#nsServePreview) > .grid2:has(#nsStart) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-block-start: .55rem;
+  padding: .4rem;
+  border: 1px solid var(--hairline);
+  border-radius: .85rem;
+  background: var(--panel);
+  box-shadow: 0 -.3rem 1rem rgb(6 13 29 / .22);
+}
+@media (max-width: 570px) {
+  #modalBox:has(#nsServePreview) > .grid2:has(#nsRot) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.game-picker-trigger {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .65rem;
+  font-size: .77rem;
+}
+@media (min-width: 650px) and (max-width: 850px) {
+  .appHeader:has(#switchGame) {
+    grid-template-columns: minmax(10.3rem, 1fr) minmax(15rem, 34rem) minmax(8.5rem, 1fr);
+  }
+  .appHeader .brandRow:has(#switchGame) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-content: center;
+    gap: 2px 3px;
+  }
+  .appHeader .brandRow:has(#switchGame) .brand { grid-area: 1 / 1; }
+  .appHeader .brandRow:has(#switchGame) .build { grid-area: 2 / 1; justify-self: center; }
+  .appHeader #switchGame { grid-area: 1 / 2 / span 2; padding-inline: .35rem; }
+}
+#modalBox:has(#gamePicker) { width: min(100%, 39rem); }
+#gamePicker.game-picker-list {
+  display: grid;
+  gap: .45rem;
+  margin-block: .8rem;
+  padding: 0;
+  list-style: none;
+}
+#gamePicker .game-picker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .15rem .65rem;
+  min-height: 52px;
+  padding: .5rem .65rem;
+  border: 1px solid var(--hairline);
+  border-radius: .75rem;
+  color: var(--text);
+  background: var(--control);
+  text-align: start;
+  text-decoration: none;
+}
+#gamePicker a.game-picker-row:focus-visible { outline: 3px solid #9ed0ff; outline-offset: 2px; }
+#gamePicker a.game-picker-row:hover { border-color: var(--accent); }
+#gamePicker .game-picker-row[aria-current="page"] { border-color: #8eb6ee; background: #294b73; }
+#gamePicker .game-picker-row > span:first-child { display: grid; min-width: 0; gap: .12rem; }
+#gamePicker :is(.game-picker-name,.game-picker-status) { overflow-wrap: anywhere; }
+#gamePicker .game-picker-name { font-weight: 720; }
+#gamePicker .game-picker-status { color: var(--subtle); font-size: .82rem; }
+#gamePicker .game-picker-label { color: var(--accent); font-size: .82rem; }
+#closeGamePicker { min-height: 44px; }
+
 .liberoRedesignation {
   display: grid;
   gap: 8px;
