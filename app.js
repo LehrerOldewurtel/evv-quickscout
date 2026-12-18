@@ -745,7 +745,8 @@ function commit(w,data={},mark=null){
  const evvSetterPosition=currentSetterPosition();
  awardPoint(w);
  if(mark)st.marks.push(mark);
- data=Object.assign({},data,{winner:w,before,after:`${st.e}:${st.o}`,rotation:rb,opponentRotation:oppBefore,servingBefore:sb,phase:data.phase||(sb?"K2":"K1"),set:st.set,evvRoles,evvSetterPosition,defenseMap:normalizedDefenseMaps(st.defenseMap)});
+ data=Object.assign({},data,{winner:w,before,after:`${st.e}:${st.o}`,rotation:rb,opponentRotation:oppBefore,servingBefore:sb,phase:data.phase||(sb?"K2":"K1"),set:st.set,evvRoles,evvSetterPosition,defenseMap:normalizedDefenseMaps(rallyDefenseMap||st.defenseMap)});
+ rallyDefenseMap=null;
  st.rallies.push(data);
  checkEnd();
  if(sb!==st.serving&&applyAutomaticEvvLibero("rally"))prev.automaticLiberoCount=1;
@@ -1897,7 +1898,9 @@ function normalizedDefenseMaps(value){
  if(!api)return value||{};
  return {EVV:api.normalizeDefenseMap(value?.EVV),Gegner:api.normalizeDefenseMap(value?.Gegner)};
 }
-function defenseMapFor(team){return normalizedDefenseMaps(st.defenseMap)[team]}
+// Zuordnung des laufenden Rallye-Entwurfs: zu Rallyebeginn festgehalten, Änderungen gelten ab der nächsten Rallye.
+let rallyDefenseMap=null;
+function defenseMapFor(team){return normalizedDefenseMaps(draft.step&&rallyDefenseMap?rallyDefenseMap:st.defenseMap)[team]}
 // Abwehrposition I–VI eines EVV-Spielers jetzt (Rolle + Regelplatz, Libero über courtPos).
 function evvDefenseFields(id){
  if(!id)return {};
@@ -1916,9 +1919,10 @@ function opponentDefenderAt(defensePosition){
 function defenseMapEditor(){
  const maps=normalizedDefenseMaps(st.defenseMap);
  const live=st.started&&!st.setEnded&&!st.matchEnded;
+ const drafting=!!draft.step;
  const select=(team,role)=>`<select id="dm${team}${role}" aria-label="${team} ${DEFENSE_ROLE_LABELS[role]} hinten">${["V","VI","I"].map(position=>`<option value="${position}"${maps[team].back[role]===position?" selected":""}>${position}</option>`).join("")}</select>`;
  const rows=["MB","L","AA","Z","D"].map(role=>`<tr><th scope="row">${DEFENSE_ROLE_LABELS[role]}</th><td>${select("EVV",role)}</td><td>${select("Gegner",role)}</td></tr>`).join("");
- modal(`<h2>Abwehrposition hinten je Rolle</h2><p class="small">Feldpositionen aus Sicht des jeweiligen Teams: hinten V links, VI Mitte, I rechts. Standard: MB und Libero V, Außenangreifer VI, Zuspieler und Diagonal I. Vorne gilt MB III, AA IV, Z/D II.${live?" Eine Änderung gilt ab der nächsten Rallye und lässt sich mit Undo zurücknehmen.":""}</p>
+ modal(`<h2>Abwehrposition hinten je Rolle</h2><p class="small">Feldpositionen aus Sicht des jeweiligen Teams: hinten V links, VI Mitte, I rechts. Standard: MB und Libero V, Außenangreifer VI, Zuspieler und Diagonal I. Vorne gilt MB III, AA IV, Z/D II.${live?` Eine Änderung gilt ab der nächsten Rallye und lässt sich mit Undo zurücknehmen.${drafting?" Die laufende Rallye behält ihre Zuordnung.":""}`:""}</p>
  <div class="tableScroll"><table class="statsTable defenseMapTable"><thead><tr><th>Rolle</th><th>EVV</th><th>${esc(opponent.name)}</th></tr></thead><tbody>${rows}</tbody></table></div>
  <div class="grid3"><button id="dmReset" type="button">Standard</button><button id="dmCancel" type="button">Abbrechen</button><button id="dmSave" type="button" class="primary">Speichern</button></div>`);
  $("dmCancel").onclick=closeModal;
@@ -1952,13 +1956,41 @@ function bindDefenseMapButton(){
  }
 }
 // Optionale Platzierung des gehaltenen EVV-Angriffs (Rasterzone 1–9 mit Gegner-Feldposition).
+// Letzter EVV-Angriff, solange danach nur AttackResult, Gegnerblock und höchstens die Gegnerabwehr folgen.
 function lastEvvAttack(){
  const chain=draft.chain||[];
  const index=chain.findLastIndex(contact=>contact.side==="EVV"&&contact.type==="Attack");
- if(index<0||chain.slice(index+1).some(contact=>contact.side==="Gegner"||!["AttackResult","Block"].includes(contact.type)&&contact.side==="EVV"))return null;
+ if(index<0)return null;
+ const after=chain.slice(index+1);
+ const allowed=after.every(contact=>(contact.side==="EVV"&&contact.type==="AttackResult")||(contact.side==="Gegner"&&["Block","Defense"].includes(contact.type)));
+ if(!allowed||after.filter(contact=>contact.side==="Gegner"&&contact.type==="Defense").length>1)return null;
  return chain[index];
 }
-function attackPlacementInline(){
+// Gegnerabwehr direkt nach dem letzten EVV-Angriff (für die nachgetragene Zone).
+function opponentDefenseAfterAttack(attack){
+ const chain=draft.chain||[],index=chain.indexOf(attack);
+ return index<0?null:chain.slice(index+1).find(contact=>contact.side==="Gegner"&&contact.type==="Defense")||null;
+}
+// Zone am EVV-Angriff setzen/entfernen; eine schon erfasste Gegnerabwehr erhält Position und zuständigen Spieler.
+function applyAttackPlacement(zone){
+ const attack=lastEvvAttack();
+ if(!attack)return false;
+ if(attack.placementZone===zone)delete attack.placementZone;else attack.placementZone=zone;
+ const defense=opponentDefenseAfterAttack(attack);
+ if(defense){
+  for(const key of ["defensePosition","placementZone","playerId","player","position","role"])delete defense[key];
+  Object.assign(defense,opponentDefenseFields(attack.placementZone));
+ }
+ return true;
+}
+function opponentDefenseFields(zone){
+ const target=zone?globalThis.EVV_SCOUTING?.zoneToDefensePosition?.(zone):null;
+ if(!target)return {};
+ const defender=opponentDefenderAt(target);
+ const who=defender?{playerId:defender.player.id||null,player:defender.player.number?"#"+defender.player.number:"",position:defender.position,role:defender.player.role&&defender.player.role!=="?"?defender.player.role:null}:{};
+ return {defensePosition:target,placementZone:zone,...who};
+}
+function attackPlacementInline({late=false}={}){
  const attack=lastEvvAttack();
  if(!attack)return "";
  const api=globalThis.EVV_SCOUTING;
@@ -1968,10 +2000,11 @@ function attackPlacementInline(){
   const who=defender?.number?` #${defender.number}`:defender?.role&&defender.role!=="?"?` ${defender.role}`:"";
   return `<button type="button" data-act="pz|${zone}" aria-pressed="${attack.placementZone===zone}" title="Zone ${zone} · ${ZONE_NAMES[zone]} · zuständig Gegner-Position ${position}${who}"><b>${zone}</b><small>Pos. ${position}${esc(who)}</small></button>`;
  }).join("");
- return `<div class="serveInline attackPlacementInline"><div><div class="serveInlineLabel">Wohin ging unser Angriff? <small>(optional · Zone 1–9 im Gegnerfeld, Netz oben · Pos. = zuständige Gegnerposition I–VI)</small></div><div class="serveZoneGrid" aria-label="Angriffsplatzierung, Netz oben"><span class="serveZoneNet">Netz</span>${zones}</div></div></div>`;
+ return `<div class="serveInline attackPlacementInline"><div><div class="serveInlineLabel">${late?"Zone unseres Angriffs nachtragen":"Wohin ging unser Angriff?"} <small>(optional · Zone 1–9 im Gegnerfeld, Netz oben · Pos. = zuständige Gegnerposition I–VI)</small></div><div class="serveZoneGrid" aria-label="Angriffsplatzierung, Netz oben"><span class="serveZoneNet">Netz</span>${zones}</div></div></div>`;
 }
 function action(s){
  const a=s.split("|");
+ if(!draft.step&&!pendingMark)rallyDefenseMap=normalizedDefenseMaps(st.defenseMap);
  if(a[0]==="back")return draftBack();
  if(a[0]==="liberoPlanner")return liberoPlanner();
  if(a[0]==="receptionPlanner")return receptionPlanner();
@@ -2028,9 +2061,10 @@ function action(s){
  }
  if(a[0]==="pz"){
   // Optionale Angriffsplatzierung: Beobachtung am EVV-Angriff, kein eigener Rallye-Schritt.
-  const attack=draft.step==="oppDefense"?lastEvvAttack():null,zone=Number(a[1]);
-  if(!attack||!(zone>=1&&zone<=9))return;
-  if(attack.placementZone===zone)delete attack.placementZone;else attack.placementZone=zone;
+  // Im Schritt Gegnerabwehr und im Folgeschritt (2. Ball) noch möglich.
+  const zone=Number(a[1]);
+  if(!["oppDefense","oppBall2"].includes(draft.step)||!(zone>=1&&zone<=9))return;
+  if(!applyAttackPlacement(zone))return;
   return render();
  }
  if(!["quick"].includes(a[0]))pushDraft();
@@ -2141,10 +2175,7 @@ function action(s){
  else if(a[0]==="ed"){draft.defender=a[1];draft.defense=a[2];draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Defense",player:a[1],quality:a[2],...evvDefenseFields(a[1])});draft.step=a[2]==="D0"?"evvD0Decision":"evvBall2";render()}
  else if(a[0]==="blk"){if(!front().includes(a[1]))return toast("Blocker steht nicht in der Vorderreihe");draft.chain=(draft.chain||[]).concat({side:"EVV",type:"Block",player:a[1],result:"BLOCK",...evvDefenseFields(a[1])});commit("EVV",Object.assign({},draft,{event:"OpponentAttack",result:"BLOCK",blocker:a[1]}))}
  else if(a[0]==="od"){
-   const placed=lastEvvAttack()?.placementZone,target=placed?globalThis.EVV_SCOUTING?.zoneToDefensePosition?.(placed):null;
-   const defender=opponentDefenderAt(target);
-   const who=defender?{playerId:defender.player.id||null,player:defender.player.number?"#"+defender.player.number:"",position:defender.position,role:defender.player.role&&defender.player.role!=="?"?defender.player.role:null}:{};
-   draft.chain=(draft.chain||[]).concat({side:"Gegner",type:"Defense",quality:a[1],...(target?{defensePosition:target,placementZone:placed,...who}:{})});draft.step=a[1]==="D0"?"oppD0Decision":"oppBall2";render()}
+   draft.chain=(draft.chain||[]).concat({side:"Gegner",type:"Defense",quality:a[1],...opponentDefenseFields(lastEvvAttack()?.placementZone)});draft.step=a[1]==="D0"?"oppD0Decision":"oppBall2";render()}
  else if(a[0]==="d0"&&["evvD0Decision","oppD0Decision"].includes(draft.step)){
   const evv=draft.step==="evvD0Decision";
   if(a[1]==="LOST"){
@@ -2240,11 +2271,11 @@ function opponentTab(){
  if(!st.started)return $("flow").innerHTML="<h2>Gegner</h2><p>Gegnerdaten im Setup festlegen.</p>";
  if(view!=="live")return historical();
  if(draft.step==="oppD0Decision"){$("flow").innerHTML=flowHead("Gegner D0 · Ist der Ball noch spielbar?")+`<div class="grid2">${B("DIREKTER PUNKT EVV","d0|LOST","good")}${B("GEGNER RETTET · WEITER","d0|SAVED","blue")}</div>`;bindActs();return}
- if(draft.step==="oppDefense"){$("flow").innerHTML=flowHead(`${esc(opponent.name)} · Abwehr`)+`<div class="grid4">${["D3","D2","D1","D0"].map(q=>B(q,`od|${q}`,q==="D3"?"good":q==="D0"?"bad":"")).join("")}</div>`+attackPlacementInline()}
+ if(draft.step==="oppDefense"){$("flow").innerHTML=flowHead(`${esc(opponent.name)} · Abwehr`)+attackPlacementInline()+`<div class="grid4">${["D3","D2","D1","D0"].map(q=>B(q,`od|${q}`,q==="D3"?"good":q==="D0"?"bad":"")).join("")}</div>`}
  else if(draft.step==="oppReception"){
   $("flow").innerHTML=flowHead(`Gegner R${st.oppRot} · Annahme nach EVV-Aufschlag`)+serveDetailsInline()+`<div class="oppReceptionRows">${opponentReceptionRows()}</div>`;
  }
- else if(draft.step==="oppBall2")$("flow").innerHTML=flowHead(`${esc(opponent.name)} · 2. Ball`)+`<div class="grid2">${B("ZUSPIEL","ob2|SET","primary")}${[1,2,3,4,5,6].map(p=>B(`2. BALL RÜBER · P${p}`,`ob2|OVER|${p}`,"blue")).join("")}${[1,6,5].map(p=>B(`DANKEBALL · P${p}`,`ob2|FREE|${p}`,"blue")).join("")}${[1,6,5].map(p=>B(`NOTBALL / ANGESCHN. · P${p}`,`ob2|CUT|${p}`,"blue")).join("")}</div>`;
+ else if(draft.step==="oppBall2")$("flow").innerHTML=flowHead(`${esc(opponent.name)} · 2. Ball`)+`<div class="grid2">${B("ZUSPIEL","ob2|SET","primary")}${[1,2,3,4,5,6].map(p=>B(`2. BALL RÜBER · P${p}`,`ob2|OVER|${p}`,"blue")).join("")}${[1,6,5].map(p=>B(`DANKEBALL · P${p}`,`ob2|FREE|${p}`,"blue")).join("")}${[1,6,5].map(p=>B(`NOTBALL / ANGESCHN. · P${p}`,`ob2|CUT|${p}`,"blue")).join("")}</div>`+attackPlacementInline({late:true});
  else if(draft.step==="oppSecondBallResult")$("flow").innerHTML=flowHead(`${esc(opponent.name)} · 2. Ball Ergebnis`)+`<div class="grid3">${B("PUNKT GEGNER","ob2r|KILL","bad")}${B("EVV ABWEHR","ob2r|CONTINUE","blue")}${B("FEHLER GEGNER","ob2r|ERROR","good")}</div>`;
  else if(draft.step==="oppSet")$("flow").innerHTML=flowHead(`${esc(opponentSetter())} · Zuspiel wohin?`)+`<div class="grid4">${["IV","III","II","PIPE","I"].map(z=>B(z,`os|${z}`)).join("")}</div>`;
  else if(draft.step==="oppAttack"){
@@ -2836,7 +2867,7 @@ function setComparisonReport(rallies){
   return `<td>${r.sideout.total?`${r.sideout.count}/${r.sideout.total}`:"–"} · ${r.breakpoint.total?`${r.breakpoint.count}/${r.breakpoint.total}`:"–"}</td>`;
  }).join("")}</tr>`).join("");
  const only=comparison.sets.length===1?`<p class="small">Bisher nur Satz ${comparison.sets[0].set} erfasst${firstSet?.status==="nur Ergebnis"?` · Satz 1 ${firstSet.e}:${firstSet.o} nur als Endstand`:""}. Der Vergleich füllt sich mit jedem weiteren Satz.</p>`:"";
- return `<h2>${title}</h2><p class="small">Druck = Ass oder Annahme A0/A1 je bewertetem Aufschlag. Fehlerpunkte EVV = eigene Fehler (Aufschlag, Angriff, Annahme, Abwehr, Eigenfehler) je verlorenem Ballwechsel.</p>${only}
+ return `<h2>${title}</h2><p class="small">Druck = Ass oder Annahme A0/A1 je bewertetem Aufschlag. Fehlerpunkte EVV = eigene Fehler (Aufschlag, Angriff, Abwehr ohne gegnerischen Angriffspunkt, Eigenfehler) je verlorenem Ballwechsel. Eine A0-Annahme zählt als Gegner-Ass, nicht als Eigenfehler.</p>${only}
  <div class="tableScroll"><table class="statsTable setComparisonTable" data-compare-table="sets"><thead><tr><th>Satz</th><th>Ergebnis</th><th>Sideout</th><th>Breakpoint</th><th>Druck unser Aufschlag</th><th>Druck gegen uns</th><th>Fehlerpunkte EVV</th><th>Gegnerfehler</th></tr></thead><tbody>${rows}</tbody></table></div>
  <h3>Je EVV-Rotation</h3><div class="tableScroll"><table class="statsTable setComparisonTable" data-compare-table="rotation"><thead><tr><th>EVV</th>${head}</tr></thead><tbody>${rotations}</tbody></table></div>`;
 }
@@ -2866,8 +2897,19 @@ function attackTargetLine(rallies,{label="laufender Satz"}={}){
  const text=t.total?`${t.count}/${t.total} Angriffe mit Zone dorthin${result}`:"noch keine Angriffe mit Zone erfasst";
  return `<b>Angriff Ziel Zone ${t.zone} (${ZONE_NAMES[t.zone]})</b>${who?` · zuständig Position ${t.position}: ${esc(who)}`:""} · ${text}${sampleMark(t.total)} · ${label}`;
 }
+// Startsechs je Satz (Satzarchiv und laufender Satz) für die Ableitung alter Regelplätze.
+function evvSetStarts(){
+ const starts={};
+ for(const set of st.sets||[]){
+  const team=set.teams?.EVV;
+  if(team?.start&&set.start?.roles)starts[set.set]={lineup:team.start,rotation:team.startRotation,roles:set.start.roles};
+ }
+ if(st.setStart?.lineup&&st.setStart?.roles)starts[st.set]={lineup:st.setStart.lineup,rotation:st.setStart.rot,roles:st.setStart.roles};
+ return starts;
+}
+function defenseByPositionFor(rallies){return globalThis.EVV_SCOUTING?.defenseByPosition?.(rallies,{starts:evvSetStarts()})||null}
 function defenseWeakLine(rallies,{label="laufender Satz"}={}){
- const weak=globalThis.EVV_SCOUTING?.defenseByPosition?.(rallies)?.weakest;
+ const weak=defenseByPositionFor(rallies)?.weakest;
  if(!weak)return "";
  const players=weak.players.map(row=>nm(row.player)).slice(0,2).join(", ");
  return `<b>Abwehr auf Position ${weak.position} schwach</b> · ${weak.good}/${weak.rated} D3/D2${players?` · ${esc(players)}`:""}${sampleMark(weak.rated)} · ${label}`;
@@ -2906,7 +2948,7 @@ function attackPlacementReport(rallies,{title="Unser Angriff · Platzierung"}={}
  <p class="small">${plan.total-plan.placed} von ${plan.total} Angriffen ohne Zone.</p>`;
 }
 function defensePositionReport(rallies,{title="Abwehr und Annahme nach Position"}={}){
- const api=globalThis.EVV_SCOUTING,plan=api?.defenseByPosition?.(rallies);
+ const plan=defenseByPositionFor(rallies);
  if(!plan)return "";
  if(!plan.defense.count&&!plan.reception.count)return `<h2>${title}</h2><p>Noch keine EVV-Abwehr- oder Annahmekontakte erfasst.</p>`;
  const q=(row,list)=>list.map(name=>row.qualities[name]).join(" · ");
@@ -2917,14 +2959,14 @@ function defensePositionReport(rallies,{title="Abwehr und Annahme nach Position"
  const assumed=plan.defense.assumed+plan.reception.assumed;
  const notes=[weak?`<li data-defense-note="weak"><b>Abwehr auf Position ${weak.position} schwach: ${weak.good}/${weak.rated} D3/D2</b> · ${weak.players.map(row=>`${esc(nm(row.player))} ${row.good}/${row.rated}`).join(", ")}${sampleMark(weak.rated)}</li>`:"",
   routeLoad?`<li data-defense-note="route"><b>Meist belastet: Position ${routeLoad.position} gegen Angriffsweg ${esc(ATTACK_ROUTE_NAMES[routeLoad.route]||routeLoad.route)}</b> · ${routeLoad.count} Kontakte, ${routeLoad.good}/${routeLoad.rated} D3/D2</li>`:"",
-  assumed?`<li data-defense-note="assumed">${assumed} Kontakte ohne Regelplatz: Position aus Rolle und Hinterfeld-Zuordnung abgeleitet (ältere Spielstände). Neue Rallyes speichern Regelplatz und Abwehrposition am Kontakt.</li>`:""].filter(Boolean).join("");
+  assumed?`<li data-defense-note="assumed">${assumed} Kontakte ohne gespeicherten Regelplatz: Position aus Startsechs, App-Rotation und Rolle abgeleitet (ältere Spielstände). Neue Rallyes speichern Regelplatz und Abwehrposition am Kontakt.</li>`:""].filter(Boolean).join("");
  const unknown=plan.defense.unknownPosition+plan.reception.unknownPosition;
  return `<h2>${title}</h2><p class="small">Feldpositionen I–VI aus EVV-Sicht: hinten V links, VI Mitte, I rechts · vorne IV, III, II. Zuordnung nach Rolle, änderbar unter <b>Mehr → Abwehrpositionen</b>.</p>
  ${notes?`<ul class="receivePlanNotes">${notes}</ul>`:""}
  <h3>Abwehr</h3>${plan.defense.count?`<div class="tableScroll"><table class="statsTable defensePositionTable" data-defense-table="defense"><thead><tr><th>Position</th><th>Spieler</th><th>Kontakte</th><th>D3 · D2 · D1 · D0</th><th>Rallye gewonnen</th><th>Gegen Angriffsweg (D3/D2)</th></tr></thead><tbody>${table(plan.defense,["D3","D2","D1","D0"],"Defense")}</tbody></table></div>`:'<p class="small">Keine Abwehrkontakte.</p>'}
  <h3>Annahme</h3>${plan.reception.count?`<div class="tableScroll"><table class="statsTable defensePositionTable" data-defense-table="reception"><thead><tr><th>Position</th><th>Spieler</th><th>Annahmen</th><th>A3 · A2 · A1 · A0</th><th>Rallye gewonnen</th></tr></thead><tbody>${table(plan.reception,["A3","A2","A1","A0"],"Reception")}</tbody></table></div>`:'<p class="small">Keine Annahmen.</p>'}
  ${rotations?`<h3>Wer stand wo? · je EVV-Rotation</h3><div class="tableScroll"><table class="statsTable defensePositionTable" data-defense-table="rotation"><thead><tr><th>Rotation</th><th>V</th><th>VI</th><th>I</th><th>IV</th><th>III</th><th>II</th></tr></thead><tbody>${rotations}</tbody></table></div>`:""}
- ${unknown?`<p class="small">${unknown} Kontakte ohne Rolle: Position unbekannt.</p>`:""}`;
+ ${unknown?`<p class="small">${unknown} Kontakte: Position unbekannt (Regelplatz nicht ableitbar oder Rolle fehlt).</p>`:""}`;
 }
 // Auszeit: drei Zeilen, die sofort helfen
 function timeoutQuickLines(opponentLeader){

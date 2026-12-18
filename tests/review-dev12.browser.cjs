@@ -105,11 +105,17 @@ test('Befund: Zone lässt sich nach der Abwehrbewertung nicht mehr nachtragen (D
   for (const prefix of ['serve|IN', 'or||A2', 'ob2|SET', 'os|', 'of|DEFENSE', 'ed|', 'b2|SET', 'es|', 'att|', 'fin|CONTINUE']) await act(page, prefix);
   const d3 = await page.locator('#flow [data-act="od|D3"]').boundingBox();
   const grid = await page.locator('.attackPlacementInline').boundingBox();
-  assert.ok(d3.y < grid.y, 'Ist-Zustand: D3 steht oberhalb des Rasters');
+  // Angepasst nach der Behebung: Der Test hielt den fehlerhaften Ist-Zustand fest. Gefordert ist das Raster ÜBER den D-Tasten.
+  assert.ok(grid.y < d3.y, 'Raster steht über den D-Tasten');
   // Natürliche Tippfolge von oben nach unten: erst D3, dann Zone.
   await act(page, 'od|D3');
   assert.equal(await step(page), 'oppBall2');
   assert.ok(await page.locator('#flow [data-act^="pz|"]').count() > 0, 'Zone nach D-Bewertung noch erfassbar');
+  // Ergänzt: Die nachgetragene Zone landet am EVV-Angriff und an der Gegnerabwehr.
+  await act(page, 'pz|5');
+  const chain = (await page.evaluate(() => window.EVV_QS_TEST.getDraft())).chain;
+  assert.equal(chain.findLast(contact => contact.side === 'EVV' && contact.type === 'Attack').placementZone, 5);
+  assert.equal(chain.findLast(contact => contact.side === 'Gegner' && contact.type === 'Defense').defensePosition, 'VI');
 });
 
 test('Gegenprobe: Abwehrpositionen und Zielzone überstehen Undo, Reload sowie Export und Import', async t => {

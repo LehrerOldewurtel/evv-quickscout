@@ -496,11 +496,18 @@
     const lost = rally.winner === 'EVV' ? 'Gegner' : rally.winner === 'Gegner' ? 'EVV' : null;
     if (!lost) return null;
     if (rally.unforcedErrorSide === lost) return lost;
-    const last = (rally.chain || []).at(-1);
+    const chain = rally.chain || [];
+    const last = chain.at(-1);
     if (last?.side === lost) {
       if (['Serve', 'Attack', 'SecondBall'].includes(last.type) && last.result === 'ERROR') return lost;
-      if (['Reception', 'Defense'].includes(last.type) && rally.result === 'DIRECT_ERROR') return lost;
-      if (last.type === 'Reception' && last.quality === 'A0' && lost === 'EVV' && rally.result === 'DIRECT_ERROR') return lost;
+      // A0-Annahmefehler zählt als Ass des Aufschlägers, nicht als Eigenfehler.
+      if (last.type === 'Reception') return null;
+      if (last.type === 'Defense' && rally.result === 'DIRECT_ERROR') {
+        // Hat der Gewinner den vorangehenden Angriff als Punkt gutgeschrieben (Migration D0 + DIRECT_ERROR),
+        // ist es ein Angriffspunkt und kein Eigenfehler der Abwehr.
+        const attack = chain.findLast(contact => contact.side === rally.winner && contact.type === 'Attack');
+        return pointResults.has(attack?.result) ? null : lost;
+      }
       return null;
     }
     if (!last) {
@@ -517,7 +524,10 @@
     const chain = rally.chain || [];
     const start = chain.findIndex(contact => contact.side === 'EVV' && contact.type === 'Reception');
     const rest = chain.slice(start + 1);
+    // Beim ersten Gegnerkontakt endet der Erstangriff: ein späterer EVV-Angriff ist ein Gegenangriff.
+    const opponentIndex = rest.findIndex(contact => contact.side === 'Gegner');
     const index = rest.findIndex(contact => contact.side === 'EVV' && contact.type === 'Attack');
+    if (index >= 0 && opponentIndex >= 0 && opponentIndex < index) return null;
     if (index < 0) return start < 0 && rally.event === 'Attack' && attackResults.has(rally.result)
       ? { result: rally.result, route: targetFor(rally.zone) } : null;
     const attack = rest[index];
@@ -689,15 +699,36 @@
     return { back: pick('back', BACK_POSITIONS), front: pick('front', FRONT_POSITIONS) };
   }
 
-  // Abwehrposition eines Spielers aus Rolle und (falls bekannt) Regelplatz 1–6.
-  // Ohne Regelplatz gilt die Hinterfeld-Zuordnung; das Ergebnis trägt dann assumed: true.
+  // Abwehrposition eines Spielers aus Rolle und Regelplatz 1–6.
+  // Ohne Regelplatz ist die Reihe offen: nur der Libero (immer hinten) wird zugeordnet, sonst null.
   function defensePositionFor(role, position = null, map = null) {
     const family = roleFamily(role);
     if (!family) return null;
     const normalized = normalizeDefenseMap(map);
     const known = Number.isInteger(position) && position >= 1 && position <= 6;
-    const back = !known || [1, 5, 6].includes(position) || family === 'L';
-    return { position: normalized[back ? 'back' : 'front'][family], assumed: !known && family !== 'L' };
+    if (!known && family !== 'L') return null;
+    const back = family === 'L' || [1, 5, 6].includes(position);
+    return { position: normalized[back ? 'back' : 'front'][family], assumed: false };
+  }
+
+  // Regelplatz alter Kontakte aus der Startsechs: Die Rolle bleibt beim Wechsel am Platz (Z, D, AA1, AA2, MB1, MB2).
+  // start = { lineup: [6 IDs P1–P6], rotation: App-Rotation bei Satzbeginn, roles: { id: Rolle } }.
+  // Libero: Platz des MB, der in den Rallye-Rollen fehlt. Nicht eindeutig → null.
+  function rulePositionFromStart(start, role, rotation, evvRoles = {}) {
+    if (!start || !Array.isArray(start.lineup) || start.lineup.length !== 6 || !start.roles) return null;
+    if (!Number.isInteger(start.rotation) || !Number.isInteger(rotation) || rotation < 1 || rotation > 6) return null;
+    const slots = new Map();
+    start.lineup.forEach((id, index) => { const startRole = start.roles[id]; if (startRole) slots.set(startRole, index); });
+    if (slots.size !== 6) return null;
+    let slot = slots.get(role);
+    if (roleFamily(role) === 'L') {
+      const present = new Set(Object.values(evvRoles || {}));
+      const replaced = [...slots.keys()].filter(name => roleFamily(name) === 'MB' && !present.has(name));
+      slot = replaced.length === 1 ? slots.get(replaced[0]) : undefined;
+    }
+    if (!Number.isInteger(slot)) return null;
+    const steps = (rotation - start.rotation + 6) % 6;
+    return (slot + 6 - steps) % 6 + 1;
   }
 
   // Rasterzone 1–9 → Feldposition des abwehrenden Teams.
@@ -712,7 +743,8 @@
   }
 
   // EVV-Abwehr und -Annahme nach Feldposition, Spieler, Qualität und gegnerischem Angriffsweg.
-  function defenseByPosition(rallies, { set = null, minSample = SMALL_SAMPLE } = {}) {
+  // starts = { [Satz]: { lineup, rotation, roles } } für alte Kontakte ohne gespeicherten Regelplatz.
+  function defenseByPosition(rallies, { set = null, minSample = SMALL_SAMPLE, starts = {} } = {}) {
     const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
     const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
     const small = total => total > 0 && total < minimum;
@@ -725,11 +757,22 @@
         if (contact.side === 'Gegner' && contact.type === 'Attack') route = ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'offen';
         if (contact.side === 'Gegner' && contact.type !== 'Attack' && contact.type !== 'AttackResult') route = null;
         if (contact.side !== 'EVV' || !['Reception', 'Defense'].includes(contact.type)) return;
+        // Eigene Absicherung nach Blockberührung ist kein Abwehrkontakt gegen einen Gegnerangriff.
+        const previous = chain[index - 1];
+        if (contact.type === 'Defense' && ((previous?.side === 'Gegner' && previous.type === 'Block') || previous?.type === 'BlockTouch' ||
+          (previous?.side === 'EVV' && previous.type === 'Attack' && previous.result === 'BLOCK_TOUCH'))) return;
         const id = contact.playerId || contact.player || null;
         const role = (typeof contact.role === 'string' && contact.role !== '?' ? contact.role : null) || rally.evvRoles?.[id] || null;
-        const position = Number.isInteger(contact.position) && contact.position >= 1 && contact.position <= 6 ? contact.position : null;
+        const storedPosition = Number.isInteger(contact.position) && contact.position >= 1 && contact.position <= 6 ? contact.position : null;
+        const derivedPosition = storedPosition ? null : rulePositionFromStart(starts?.[rally.set], role, rally.rotation, rally.evvRoles);
+        const position = storedPosition || derivedPosition;
         const stored = DEFENSE_POSITIONS.includes(contact.defensePosition) ? { position: contact.defensePosition, assumed: false } : null;
-        const derived = stored || defensePositionFor(role, position, map);
+        // Hilfsregel ohne Startsechs: Steht ein Libero auf dem Feld, hat er den hinteren MB ersetzt; der MB steht vorne (III).
+        const libero = Object.values(rally.evvRoles || {}).includes('L');
+        const middleFront = !stored && !position && roleFamily(role) === 'MB' && libero
+          ? { position: normalizeDefenseMap(map).front.MB, assumed: true } : null;
+        const fromRole = stored || middleFront || defensePositionFor(role, position, map);
+        const derived = fromRole && !stored && derivedPosition ? { ...fromRole, assumed: true } : fromRole;
         const reception = contact.type === 'Reception';
         const quality = (reception ? receptionQualities : defenseQualities).includes(contact.quality) ? contact.quality : null;
         contacts.push({
@@ -812,8 +855,11 @@
         const result = contact.result;
         if (!attackResults.has(result)) return;
         const next = chain.slice(index + 1);
+        // Gegnerabwehr nur bis zum nächsten eigenen Kontakt (außer AttackResult) suchen:
+        // nach Blockberührung mit eigener Absicherung gehört eine spätere Gegnerabwehr zum späteren Angriff.
+        const until = next.findIndex(item => item.side === 'EVV' && item.type !== 'AttackResult');
         const opponentDefense = ['CONTINUE', 'BLOCK_TOUCH'].includes(result)
-          ? next.find(item => item.side === 'Gegner' && item.type === 'Defense') : null;
+          ? (until < 0 ? next : next.slice(0, until)).find(item => item.side === 'Gegner' && item.type === 'Defense') : null;
         const defenseQuality = defenseQualities.includes(opponentDefense?.quality) ? opponentDefense.quality : null;
         const zoneValue = contact.placementZone ?? (index === lastAttack && pointResults.has(result) && rally.winner === 'EVV' ? rally.targetZone : null);
         const zone = Number.isInteger(zoneValue) && zoneValue >= 1 && zoneValue <= 9 ? zoneValue : null;
@@ -872,7 +918,7 @@
   }
 
   const api = Object.freeze({ SMALL_SAMPLE, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
-    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, normalizeDefenseMap, defensePositionFor, zoneToDefensePosition, defenseByPosition, attackPlacement });
+    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, defensePositionFor, zoneToDefensePosition, defenseByPosition, attackPlacement });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

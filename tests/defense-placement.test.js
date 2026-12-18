@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync, existsSync } = require('node:fs');
 const {
   DEFAULT_DEFENSE_MAP, roleFamily, normalizeDefenseMap, defensePositionFor, zoneToDefensePosition,
-  defenseByPosition, attackPlacement,
+  defenseByPosition, attackPlacement, rulePositionFromStart,
 } = require('../scouting-analysis.js');
 
 test('Rollen → Abwehrposition: Standard aus PROJEKT.md', () => {
@@ -15,7 +15,7 @@ test('Rollen → Abwehrposition: Standard aus PROJEKT.md', () => {
   assert.deepEqual(defensePositionFor('D', 2), { position: 'II', assumed: false }, 'vorne D/Z auf II');
   assert.deepEqual(defensePositionFor('MB', 3), { position: 'III', assumed: false });
   assert.deepEqual(defensePositionFor('AA', 4), { position: 'IV', assumed: false });
-  assert.deepEqual(defensePositionFor('AA'), { position: 'VI', assumed: true }, 'ohne Regelplatz: Hinterfeld-Zuordnung, markiert');
+  assert.equal(defensePositionFor('AA'), null, 'ohne Regelplatz ist die Reihe offen: nicht raten');
   assert.deepEqual(defensePositionFor('L'), { position: 'V', assumed: false });
   assert.equal(defensePositionFor('?', 5), null);
 });
@@ -37,7 +37,7 @@ test('Umrechnung Rasterzone 1–9 → Feldposition des abwehrenden Teams', () =>
 test('Änderung mitten im Satz: jede Rallye nutzt ihre gespeicherte Zuordnung', () => {
   const defense = (map, player, quality) => ({
     set: 1, rotation: 1, winner: 'EVV', evvRoles: { felix: 'AA2', amar: 'L' }, ...(map ? { defenseMap: { EVV: map } } : {}),
-    chain: [{ side: 'Gegner', type: 'Attack', route: 'IV', result: 'DEFENDED' }, { side: 'EVV', type: 'Defense', player, quality }],
+    chain: [{ side: 'Gegner', type: 'Attack', route: 'IV', result: 'DEFENDED' }, { side: 'EVV', type: 'Defense', player, quality, position: 6 }],
   });
   const changed = normalizeDefenseMap({ back: { AA: 'V', L: 'VI' } });
   const plan = defenseByPosition([defense(null, 'felix', 'D3'), defense(changed, 'felix', 'D1'), defense(changed, 'amar', 'D2')]);
@@ -90,10 +90,20 @@ test('Alte Datenform (dev.6) ohne Regelplatz und Zone wird ohne Fehler ausgewert
       { side: 'EVV', type: 'Attack', player: 'niklas', route: 'III', result: 'CONTINUE' }, { side: 'EVV', type: 'AttackResult', result: 'CONTINUE' },
       { side: 'Gegner', type: 'Defense', quality: 'D3' }, { side: 'Gegner', type: 'Set', target: 'IV' }, { side: 'Gegner', type: 'Attack', route: 'IV', result: 'DEFENDED' },
       { side: 'EVV', type: 'Defense', player: 'johann', quality: 'D1' }] };
-  const defense = defenseByPosition([rally, { event: 'Quick', winner: 'EVV' }]);
-  assert.equal(defense.defense.positions[0].position, 'I');
-  assert.equal(defense.defense.assumed, 1);
-  assert.equal(defense.reception.positions[0].position, 'I');
+  // Ohne Startsechs: Position unbekannt, nicht geraten.
+  const unknown = defenseByPosition([rally, { event: 'Quick', winner: 'EVV' }]);
+  assert.deepEqual([unknown.defense.positions.length, unknown.defense.unknownPosition], [0, 1]);
+  // Mit Startsechs (R1, Startplätze P1–P6) über App-Rotation abgeleitet: R3 = zwei Rotationen weiter.
+  const starts = { 1: { lineup: ['johann', 'michael', 'janik', 'lion', 'felix', 'niklas'], rotation: 1,
+    roles: { johann: 'Z', michael: 'AA1', janik: 'MB1', lion: 'D', felix: 'AA2', niklas: 'MB2' } } };
+  assert.equal(rulePositionFromStart(starts[1], 'Z', 3), 5, 'Zuspieler von P1 nach zwei Rotationen auf P5');
+  assert.equal(rulePositionFromStart(starts[1], 'D', 3), 2);
+  assert.equal(rulePositionFromStart(starts[1], 'L', 3, { johann: 'Z', amar: 'L', michael: 'AA1', janik: 'MB1', lion: 'D', felix: 'AA2' }), 4,
+    'Libero übernimmt den Platz des fehlenden MB2');
+  const defense = defenseByPosition([rally], { starts });
+  assert.equal(defense.defense.positions[0].position, 'I', 'Zuspieler hinten auf P5 → Abwehrposition I');
+  assert.equal(defense.defense.assumed, 1, 'abgeleitet, als solches markiert');
+  assert.equal(defense.reception.positions[0].position, 'II', 'Diagonal vorne auf P2 → II');
   const placement = attackPlacement([rally]);
   assert.deepEqual([placement.easy, placement.placed, placement.target.total], [1, 0, 0]);
 

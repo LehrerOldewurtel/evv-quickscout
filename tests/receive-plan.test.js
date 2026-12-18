@@ -120,7 +120,10 @@ test('Satzvergleich: Sideout, Breakpoint, Druck und Fehlerpunkte je Satz und Rot
 test('Fehlerpunkte erkennen Eigenfehler beider Teams', () => {
   assert.equal(errorPointSide({ winner: 'EVV', chain: [{ side: 'Gegner', type: 'Serve', result: 'ERROR' }] }), 'Gegner');
   assert.equal(errorPointSide({ winner: 'Gegner', unforcedErrorSide: 'EVV', chain: [] }), 'EVV');
-  assert.equal(errorPointSide({ winner: 'Gegner', result: 'DIRECT_ERROR', chain: [{ side: 'EVV', type: 'Reception', quality: 'A0' }] }), 'EVV');
+  assert.equal(errorPointSide({ winner: 'Gegner', result: 'DIRECT_ERROR', chain: [{ side: 'EVV', type: 'Reception', quality: 'A0' }] }), null,
+    'A0 zählt als Gegner-Ass, nicht als Eigenfehler');
+  assert.equal(errorPointSide({ winner: 'Gegner', result: 'DIRECT_ERROR', chain: [{ side: 'Gegner', type: 'Attack', result: 'DEFENDED' },
+    { side: 'EVV', type: 'Defense', quality: 'D0', result: 'DIRECT_ERROR' }] }), 'EVV', 'Abwehrfehler ohne gutgeschriebenen Angriffspunkt');
   assert.equal(errorPointSide({ winner: 'Gegner', chain: [{ side: 'Gegner', type: 'Attack', result: 'KILL' }] }), null);
   assert.equal(errorPointSide({ winner: 'Gegner', event: 'Serve', serve: 'ERROR' }), 'EVV');
 });

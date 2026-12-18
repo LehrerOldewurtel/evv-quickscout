@@ -10,8 +10,22 @@
 | Angriff · Platzierung | `attackPlacement`: Kill, Druck (Gegnerabwehr D1/D0), zu einfach (D3/D2), Fehler, geblockt je Angreifer, Weg, Annahmequalität, Rasterzone 1–9 und Gegnerposition I–VI. Zielzone im Matchplan einstellbar (Standard Zone 5). Optionale Zonenwahl im Schritt Gegnerabwehr (`placementZone`). |
 | Abwehrpositionen | Zuordnung je Rolle für EVV und Gegner (Standard MB/L → V, AA → VI, Z/D → I; vorne MB III, AA IV, Z/D II) im Setup und unter **Mehr**. Änderung im Spiel als Ereignis mit Undo, jede Rallye speichert `defenseMap`. Neue Kontakte speichern `position` und `defensePosition`. [Unit-Tests](tests/defense-placement.test.js) |
 | Alte Spielstände | Ein echter dev.6-Export (Satz 1) wurde lokal ohne Fehler ausgewertet (nicht im Repository). Positionen ohne Regelplatz werden aus `evvRoles` und Hinterfeld-Zuordnung abgeleitet und als abgeleitet ausgewiesen. |
-| Regression | 97 Node-Tests, 66 Chromium-Tests, 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+| Regression | 101 Node-Tests, 72 Chromium-Tests (einschließlich Prüftests), 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
 | Screenshots | `docs/qa/screenshots/dev12-*.png` bei 1180 × 820 und 820 × 1180. |
+
+**Unabhängige Prüfung dev.12** (Prüftests aus `dev/agent-review12`, [Node](tests/review-dev12.test.js), [Browser](tests/review-dev12.browser.cjs)). Alle sieben Befunde behoben:
+
+| Befund | Behebung |
+|---|---|
+| „Zu einfach“ doppelt gezählt nach Blockberührung mit eigener Absicherung | Gegnerabwehr nur bis zum nächsten eigenen Kontakt (außer AttackResult). Satz 1: 14/18 statt 15/19. |
+| Abwehrposition alter Kontakte immer aus der Hinterfeld-Zuordnung | Regelplatz aus Startsechs, Startrotation und App-Rotation (`rulePositionFromStart`), Rolle aus `evvRoles`, Libero auf dem Platz des fehlenden MB. Hilfsregel MB vorne → III bei Libero auf dem Feld. Sonst „Position unbekannt“. |
+| Fehlerpunkte zählten gutgeschriebene Angriffspunkte und A0 | Ist der vorangehende Angriff des Gewinners KILL/BLOCK_OUT, kein Eigenfehler. A0 zählt als Gegner-Ass (Legende ergänzt). Satz 1: EVV 7/26, Gegner 4. |
+| Zonenraster unter den D-Tasten | Raster steht über D3–D0. Die Zone lässt sich im Folgeschritt (2. Ball) nachtragen und landet am EVV-Angriff und an der Gegnerabwehr. |
+| Zuordnungsänderung im Rallye-Entwurf | Zuordnung wird zu Rallyebeginn festgehalten. Die laufende Rallye behält sie. |
+| Erstangriff nach Freeball/Gegnerangriff | Suche endet beim ersten Gegnerkontakt. |
+| Eigene Absicherung nach Blockberührung | Zählt nicht als Abwehrkontakt. Nach Blockberührung ins Gegnerfeld wird das Zonenraster angeboten. |
+
+Der Browser-Prüftest zur Zone hielt den fehlerhaften Ist-Zustand fest (D3 über dem Raster). Er prüft jetzt das Raster über den D-Tasten und zusätzlich die gespeicherte nachgetragene Zone.
 
 ## Version dev.11 · Nacherfassung, Bedienung und Design
 
