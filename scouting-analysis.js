@@ -661,7 +661,218 @@
     return { minSample: minimum, sets: sets.map(set => ({ set, ...row(rallies.filter(rally => rally.set === set)) })), total: row(rallies) };
   }
 
-  const api = Object.freeze({ SMALL_SAMPLE, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones });
+  // ---------- dev.12: Abwehrpositionen nach Rolle und Angriffsplatzierung ----------
+  // Feldpositionen I–VI (Volleyball-Nummerierung aus Sicht des eigenen Teams, Blick zum Netz):
+  // vorne IV (links), III (Mitte), II (rechts) · hinten V (links), VI (Mitte), I (rechts).
+  const DEFENSE_POSITIONS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+  const BACK_POSITIONS = ['I', 'V', 'VI'];
+  const FRONT_POSITIONS = ['II', 'III', 'IV'];
+  const DEFENSE_ROLES = ['MB', 'L', 'AA', 'Z', 'D'];
+  // Standard laut PROJEKT.md: hinten MB/L → V, AA → VI, Z/D → I; vorne MB → III, AA → IV, Z/D → II.
+  const DEFAULT_DEFENSE_MAP = Object.freeze({
+    back: Object.freeze({ MB: 'V', L: 'V', AA: 'VI', Z: 'I', D: 'I' }),
+    front: Object.freeze({ MB: 'III', L: 'III', AA: 'IV', Z: 'II', D: 'II' }),
+  });
+
+  function roleFamily(role) {
+    const value = String(role ?? '').toUpperCase().split('/')[0].replace(/\d+$/, '').trim();
+    return DEFENSE_ROLES.includes(value) ? value : null;
+  }
+
+  // Fehlende oder ungültige Einträge fallen auf den Standard zurück (Migration alter Spielstände).
+  function normalizeDefenseMap(map) {
+    const source = map && typeof map === 'object' ? map : {};
+    const pick = (row, allowed) => Object.fromEntries(DEFENSE_ROLES.map(role => {
+      const value = source[row]?.[role];
+      return [role, allowed.includes(value) ? value : DEFAULT_DEFENSE_MAP[row][role]];
+    }));
+    return { back: pick('back', BACK_POSITIONS), front: pick('front', FRONT_POSITIONS) };
+  }
+
+  // Abwehrposition eines Spielers aus Rolle und (falls bekannt) Regelplatz 1–6.
+  // Ohne Regelplatz gilt die Hinterfeld-Zuordnung; das Ergebnis trägt dann assumed: true.
+  function defensePositionFor(role, position = null, map = null) {
+    const family = roleFamily(role);
+    if (!family) return null;
+    const normalized = normalizeDefenseMap(map);
+    const known = Number.isInteger(position) && position >= 1 && position <= 6;
+    const back = !known || [1, 5, 6].includes(position) || family === 'L';
+    return { position: normalized[back ? 'back' : 'front'][family], assumed: !known && family !== 'L' };
+  }
+
+  // Rasterzone 1–9 → Feldposition des abwehrenden Teams.
+  // Das 9er-Raster der App ist mit dem Netz oben gezeichnet (1–3 netznah, 7–9 grundliniennah).
+  // So gezeichnet blickt man von hinter der Grundlinie des abwehrenden Teams zum Netz:
+  // links im Raster = links für das abwehrende Team. Vorderreihe 1/2/3 → IV/III/II,
+  // Mitte und Hinterfeld 4/5/6 und 7/8/9 → V/VI/I (Zuständigkeit der Hinterfeldabwehr).
+  // Zone 5 (Feldmitte) liegt zwischen den Positionen; sie wird VI zugeordnet (Naht zu V und I möglich).
+  const ZONE_TO_POSITION = Object.freeze({ 1: 'IV', 2: 'III', 3: 'II', 4: 'V', 5: 'VI', 6: 'I', 7: 'V', 8: 'VI', 9: 'I' });
+  function zoneToDefensePosition(zone) {
+    return ZONE_TO_POSITION[zone] || null;
+  }
+
+  // EVV-Abwehr und -Annahme nach Feldposition, Spieler, Qualität und gegnerischem Angriffsweg.
+  function defenseByPosition(rallies, { set = null, minSample = SMALL_SAMPLE } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const small = total => total > 0 && total < minimum;
+    const contacts = [];
+    for (const rally of sample) {
+      const chain = rally.chain || [];
+      const map = rally.defenseMap?.EVV || null;
+      let route = null;
+      chain.forEach((contact, index) => {
+        if (contact.side === 'Gegner' && contact.type === 'Attack') route = ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'offen';
+        if (contact.side === 'Gegner' && contact.type !== 'Attack' && contact.type !== 'AttackResult') route = null;
+        if (contact.side !== 'EVV' || !['Reception', 'Defense'].includes(contact.type)) return;
+        const id = contact.playerId || contact.player || null;
+        const role = (typeof contact.role === 'string' && contact.role !== '?' ? contact.role : null) || rally.evvRoles?.[id] || null;
+        const position = Number.isInteger(contact.position) && contact.position >= 1 && contact.position <= 6 ? contact.position : null;
+        const stored = DEFENSE_POSITIONS.includes(contact.defensePosition) ? { position: contact.defensePosition, assumed: false } : null;
+        const derived = stored || defensePositionFor(role, position, map);
+        const reception = contact.type === 'Reception';
+        const quality = (reception ? receptionQualities : defenseQualities).includes(contact.quality) ? contact.quality : null;
+        contacts.push({
+          type: contact.type, player: id, role: roleFamily(role), rulePosition: position,
+          defensePosition: derived?.position || null, assumed: !!derived?.assumed, quality,
+          good: reception ? ['A3', 'A2'].includes(quality) : ['D3', 'D2'].includes(quality),
+          route: reception ? null : route || 'offen', rotation: rally.rotation ?? null,
+          won: ['EVV', 'Gegner'].includes(rally.winner) ? rally.winner === 'EVV' : null, set: rally.set, index,
+        });
+        if (!reception) route = null;
+      });
+    }
+    const stats = list => {
+      const rated = list.filter(row => row.quality);
+      const decided = list.filter(row => typeof row.won === 'boolean');
+      const counts = Object.fromEntries([...defenseQualities, ...receptionQualities].map(q => [q, list.filter(row => row.quality === q).length]));
+      return { count: list.length, rated: rated.length, good: rated.filter(row => row.good).length, won: decided.filter(row => row.won).length,
+        decided: decided.length, qualities: counts, smallSample: small(rated.length) };
+    };
+    const group = (list, keyFor) => {
+      const groups = new Map();
+      for (const row of list) {
+        const key = keyFor(row);
+        if (key == null) continue;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      return groups;
+    };
+    const build = type => {
+      const list = contacts.filter(row => row.type === type);
+      const positions = DEFENSE_POSITIONS.map(position => {
+        const rows = list.filter(row => row.defensePosition === position);
+        return {
+          position, ...stats(rows), assumed: rows.filter(row => row.assumed).length,
+          players: [...group(rows, row => row.player)].map(([player, entries]) => ({ player, role: entries.at(-1).role, ...stats(entries) }))
+            .sort((a, b) => b.count - a.count),
+          routes: [...group(rows, row => row.route)].map(([route, entries]) => ({ route, ...stats(entries) })).sort((a, b) => b.count - a.count),
+        };
+      }).filter(row => row.count);
+      return { ...stats(list), positions, unknownPosition: list.filter(row => !row.defensePosition).length,
+        assumed: list.filter(row => row.assumed).length };
+    };
+    const defense = build('Defense');
+    // Schwächste Abwehrposition: niedrigster Anteil D3/D2 ab drei bewerteten Kontakten.
+    const weakest = defense.positions.filter(row => row.rated >= 3)
+      .sort((a, b) => a.good / a.rated - b.good / b.rated || b.rated - a.rated)[0] || null;
+    // Je EVV-Rotation: wer stand bei Abwehr und Annahme auf welcher Position?
+    const rotations = [1, 2, 3, 4, 5, 6].map(rotation => {
+      const rows = contacts.filter(row => row.rotation === rotation && row.defensePosition);
+      return { rotation, positions: DEFENSE_POSITIONS.map(position => ({ position,
+        players: [...new Set(rows.filter(row => row.defensePosition === position).map(row => row.player).filter(Boolean))] }))
+        .filter(row => row.players.length) };
+    });
+    return { set, minSample: minimum, defense, reception: build('Reception'), weakest, rotations };
+  }
+
+  // Unser Angriff: Ergebnis je Angreifer, Weg, Annahmequalität und Platzierung auf der Gegnerseite.
+  // Gehaltener Angriff (CONTINUE/BLOCK_TOUCH) + Gegnerabwehr D3/D2 = „zu einfach“, D1/D0 = „Druck“.
+  // targetZone = Zielzone im 9er-Raster (Standard 5 = Mitte des Gegnerfelds), im Matchplan einstellbar.
+  function attackPlacement(rallies, { set = null, minSample = SMALL_SAMPLE, targetZone = 5 } = {}) {
+    const goal = Number.isInteger(targetZone) && targetZone >= 1 && targetZone <= 9 ? targetZone : 5;
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const small = total => total > 0 && total < minimum;
+    const rows = [];
+    for (const rally of sample) {
+      const chain = rally.chain || [];
+      const map = rally.defenseMap?.Gegner || null;
+      const lastAttack = chain.findLastIndex(contact => contact.side === 'EVV' && contact.type === 'Attack');
+      let quality = null;
+      let afterDefense = false;
+      chain.forEach((contact, index) => {
+        if (contact.side === 'EVV' && contact.type === 'Reception') { quality = receptionQualities.includes(contact.quality) ? contact.quality : null; afterDefense = false; }
+        if (contact.side === 'EVV' && contact.type === 'Defense') { quality = null; afterDefense = true; }
+        if (contact.side === 'Gegner' && ['FreeBall', 'SecondBall'].includes(contact.type)) { quality = null; afterDefense = false; }
+        if (contact.side !== 'EVV' || contact.type !== 'Attack') return;
+        const source = afterDefense ? 'K3' : quality || 'offen';
+        quality = null; afterDefense = false;
+        const result = contact.result;
+        if (!attackResults.has(result)) return;
+        const next = chain.slice(index + 1);
+        const opponentDefense = ['CONTINUE', 'BLOCK_TOUCH'].includes(result)
+          ? next.find(item => item.side === 'Gegner' && item.type === 'Defense') : null;
+        const defenseQuality = defenseQualities.includes(opponentDefense?.quality) ? opponentDefense.quality : null;
+        const zoneValue = contact.placementZone ?? (index === lastAttack && pointResults.has(result) && rally.winner === 'EVV' ? rally.targetZone : null);
+        const zone = Number.isInteger(zoneValue) && zoneValue >= 1 && zoneValue <= 9 ? zoneValue : null;
+        const target = DEFENSE_POSITIONS.includes(opponentDefense?.defensePosition) ? opponentDefense.defensePosition : zoneToDefensePosition(zone);
+        const outcome = result === 'KILL' ? 'kill' : result === 'BLOCK_OUT' ? 'blockOut' : result === 'ERROR' ? 'error' : result === 'BLOCKED' ? 'blocked'
+          : defenseQuality ? (['D3', 'D2'].includes(defenseQuality) ? 'easy' : 'pressure') : 'open';
+        const opponentRole = roleFamily(opponentDefense?.role);
+        rows.push({
+          player: contact.playerId || contact.player || null, route: ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'offen',
+          source, outcome, zone, target, set: rally.set,
+          opponent: opponentDefense?.player || opponentDefense?.playerId ? { playerId: opponentDefense.playerId || null, player: opponentDefense.player || null, role: opponentRole } : null,
+          opponentRole: opponentRole || null, map,
+        });
+      });
+    }
+    const outcomes = ['kill', 'blockOut', 'pressure', 'easy', 'error', 'blocked', 'open'];
+    const stats = list => ({
+      total: list.length, ...Object.fromEntries(outcomes.map(name => [name, list.filter(row => row.outcome === name).length])),
+      held: list.filter(row => ['pressure', 'easy'].includes(row.outcome)).length,
+      placed: list.filter(row => row.target).length, smallSample: small(list.length),
+    });
+    const group = (list, keyFor, order) => {
+      const groups = new Map();
+      for (const row of list) {
+        const key = keyFor(row);
+        if (key == null) continue;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      const entries = [...groups].map(([key, entries]) => ({ key, ...stats(entries) }));
+      return order ? entries.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)) : entries.sort((a, b) => b.total - a.total);
+    };
+    const placed = rows.filter(row => row.target);
+    const killZones = group(rows.filter(row => ['kill', 'blockOut'].includes(row.outcome) && row.zone), row => row.route)
+      .map(entry => ({ route: entry.key, total: entry.total,
+        zones: [...group(rows.filter(row => row.route === entry.key && ['kill', 'blockOut'].includes(row.outcome) && row.zone), row => row.zone)]
+          .map(zone => ({ zone: zone.key, position: zoneToDefensePosition(zone.key), count: zone.total })).sort((a, b) => b.count - a.count) }));
+    return {
+      set, minSample: minimum, ...stats(rows),
+      players: group(rows, row => row.player).map(entry => ({ ...entry,
+        routes: group(rows.filter(row => row.player === entry.key), row => row.route) })),
+      routes: group(rows, row => row.route, ['IV', 'III', 'II', 'PIPE', 'I', 'offen']),
+      sources: group(rows, row => row.source, ['A3', 'A2', 'A1', 'A0', 'K3', 'offen']),
+      positions: group(placed, row => row.target, DEFENSE_POSITIONS),
+      opponents: group(rows.filter(row => row.opponent), row => row.opponent.player || row.opponent.playerId),
+      opponentRoles: group(rows.filter(row => row.opponentRole), row => row.opponentRole),
+      zones: group(rows.filter(row => row.zone), row => row.zone, [1, 2, 3, 4, 5, 6, 7, 8, 9])
+        .map(entry => ({ ...entry, position: zoneToDefensePosition(entry.key) })),
+      target: (() => {
+        const withZone = rows.filter(row => row.zone);
+        const hit = withZone.filter(row => row.zone === goal);
+        return { zone: goal, position: zoneToDefensePosition(goal), ...stats(hit), count: hit.length, total: withZone.length };
+      })(),
+      killZones,
+    };
+  }
+
+  const api = Object.freeze({ SMALL_SAMPLE, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
+    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, normalizeDefenseMap, defensePositionFor, zoneToDefensePosition, defenseByPosition, attackPlacement });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

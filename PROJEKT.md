@@ -6,8 +6,9 @@ EVV QuickScout ist eine statische Volleyball-Scouting-App für den Einsatz am iP
 
 | | Stand bei der Übergabe |
 |---|---|
-| Entwicklungszweig | `dev/ipad-dev11` (baut auf dev.10 und `dev/ipad-dev9-3` auf) |
-| App-Stand | `7.19.1-qs2-dev.11` |
+| Entwicklungszweig | `dev/ipad-dev12` (baut auf dev.11 auf) |
+| App-Stand | `7.19.1-qs2-dev.12` |
+| Neu in dev.12 | Annahmematrix je Rotation, Satzvergleich, Auszeit-Sofortzeilen, Angriffsplatzierung mit einstellbarer Zielzone, Abwehrpositionen je Rolle für beide Teams. Details in [ABNAHME.md](ABNAHME.md). |
 | Neu in dev.11 | Video-Nacherfassung per Tastatur, K1-Schritt und Hochformat, Design-System. Details in [ABNAHME.md](ABNAHME.md). |
 | Neu in dev.10 | Aufschlag-Matchplan je Gegner-Rotation, Erfassung von Zielzone, Aufschlagart und Empfänger nach dem Aufschlag, Gegner-Libero-Automatik, Fokus-Modus für die Live-Ansicht. Details in [ABNAHME.md](ABNAHME.md). |
 | Abnahme dev.10 | 83 Node-Tests, 43 Chromium-Tests, 528 Migrationen alter Spielstände, 72 Wechselabläufe und die fünf Prüfscripte im Projektstamm bestanden. WebKit wurde für dev.10 nicht lokal ausgeführt. |
@@ -27,6 +28,10 @@ Unter **Analyse → Training** sieht der Coach K1-Verluste nach Rotation und Zus
 Nach **Im Spiel** tippt der Coach optional die Zielzone 1–9 und die Aufschlagart an. Die Art ist pro Aufschläger mit dem letzten Wert vorbelegt. Danach wählt er Empfänger und Annahmequalität. Empfänger ohne bekannte Nummer werden über ihren Regelplatz P1–P6 erfasst. Die Auswertung `servePlan` in [scouting-analysis.js](scouting-analysis.js) gruppiert alle EVV-Aufschläge nach Gegner-Rotation, Empfänger, Art und Zone. Sie zeigt Druck (Ass oder A0/A1), Breakpoint-Quote, das beste Ziel ab zwei bewerteten Aufschlägen und einen Empfänger, den man meiden sollte. Die Empfehlung erscheint live beim EVV-Aufschlag, in der Auszeit, unter **Analyse** und unter **Matchplan**.
 
 Der Gegner-Libero ersetzt bei aktivierter Automatik den jeweils hinteren MB. Voraussetzung sind die Libero-Nummer und zwei MB-Rollen in der Gegner-Startsechs. Fehlt etwas, zeigt die Gegnerkarte den Grund an und der manuelle Ablauf bleibt aktiv. Der Fokus-Modus blendet Taktikfeld und Rallyliste in der Live-Ansicht aus. Er ist unter **Mehr** abschaltbar und wird pro Gerät gespeichert. Ältere Release-Notizen liegen in [docs/archiv](docs/archiv/README.md). Die Tests laufen mit `npm test` und `npm run test:browser`. Die Video-Nacherfassung wird unter **Mehr** eingeschaltet und ist für die Eingabe am Mac gedacht.
+
+## Analyse als Matchplan (dev.12)
+
+Unter **Analyse** stehen „Unsere Annahme · K1 je Rotation“ (`receivePlan`), „Unser Angriff · Platzierung“ (`attackPlacement`), „Abwehr und Annahme nach Position“ (`defenseByPosition`) und der Satzvergleich (`setComparison`). Die Auszeit zeigt oben Aufschlagziel, schwächste K1-Rotation, Gegner-Topangreifer und die Angriffs-Zielzone. Die Zielzone (Raster 1–9, Standard 5 = Mitte) wird unter **Matchplan → Unser Angriff · Zielzone** eingestellt. Die Abwehrposition hinten je Rolle wird im Setup oder unter **Mehr → Abwehrpositionen** festgelegt. Rasterzonen heißen „Zone 1–9“ (Gegnerfeld mit Netz oben), Feldpositionen „I–VI“ aus Sicht des abwehrenden Teams. Umrechnung: Zone 1/2/3 → IV/III/II, 4/5/6 und 7/8/9 → V/VI/I.
 
 ## Fachliche Leitplanken
 

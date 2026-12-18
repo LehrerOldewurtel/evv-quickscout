@@ -1,5 +1,18 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.12 · Analyse als Matchplan
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Annahmematrix | `receivePlan` in [scouting-analysis.js](scouting-analysis.js): Sideout je EVV-Rotation, Annahmeverteilung je Spieler, Gegner-Aufschläger × Art × Zone mit Druck gegen uns, Sideout nach A3/A2 getrennt nach Erstangriff-Punkt, Erstangriff-Fehler und Verlust im Gegenangriff. Hinweise in Worten mit Nennern. [Unit-Tests](tests/receive-plan.test.js) |
+| Satzvergleich | `setComparison`: Sideout, Breakpoint, Druck, Druck gegen uns und Fehlerpunkte je Satz und je Rotation über Satzarchiv und `rally.set`. |
+| Auszeit und Matchplan | Sofort-Zeilen oben: Aufschlagziel jetzt, schwächste K1-Rotation, Gegner-Topangreifer, Angriffs-Zielzone, schwache Abwehrposition. Bestehende Abschnitte darunter. Live-Hinweise nennen „laufender Satz“. Eine Schwelle `SMALL_SAMPLE` = 5. [Browsertest](tests/receive-plan.browser.cjs) |
+| Angriff · Platzierung | `attackPlacement`: Kill, Druck (Gegnerabwehr D1/D0), zu einfach (D3/D2), Fehler, geblockt je Angreifer, Weg, Annahmequalität, Rasterzone 1–9 und Gegnerposition I–VI. Zielzone im Matchplan einstellbar (Standard Zone 5). Optionale Zonenwahl im Schritt Gegnerabwehr (`placementZone`). |
+| Abwehrpositionen | Zuordnung je Rolle für EVV und Gegner (Standard MB/L → V, AA → VI, Z/D → I; vorne MB III, AA IV, Z/D II) im Setup und unter **Mehr**. Änderung im Spiel als Ereignis mit Undo, jede Rallye speichert `defenseMap`. Neue Kontakte speichern `position` und `defensePosition`. [Unit-Tests](tests/defense-placement.test.js) |
+| Alte Spielstände | Ein echter dev.6-Export (Satz 1) wurde lokal ohne Fehler ausgewertet (nicht im Repository). Positionen ohne Regelplatz werden aus `evvRoles` und Hinterfeld-Zuordnung abgeleitet und als abgeleitet ausgewiesen. |
+| Regression | 97 Node-Tests, 66 Chromium-Tests, 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+| Screenshots | `docs/qa/screenshots/dev12-*.png` bei 1180 × 820 und 820 × 1180. |
+
 ## Version dev.11 · Nacherfassung, Bedienung und Design
 
 | Prüfpunkt | Nachweis |

@@ -975,3 +975,12 @@ small.smallSample { color: var(--q1-edge); font-weight: 700; }
 .timeoutQuick p[data-quick="receive"] { border-left-color: var(--q1-edge); }
 .timeoutQuick p[data-quick="attack"] { border-left-color: var(--q0-edge); }
 .timeoutQuick p.small { font-size: var(--fs-xs); }
+.timeoutQuick p[data-quick="target"] { border-left-color: var(--q3-edge); }
+.timeoutQuick p[data-quick="defense"] { border-left-color: var(--q2-edge); }
+.attackPlacementInline .serveZoneGrid button { display: grid; place-items: center; gap: 0; line-height: 1.1; }
+.attackPlacementInline .serveZoneGrid button small { font-size: var(--fs-xs); color: var(--text-subtle); font-weight: 600; }
+.attackPlacementInline .serveZoneGrid button[aria-pressed="true"] small { color: var(--accent-ink); }
+.defensePositionTable td, .placementTable td { vertical-align: top; }
+.defenseMapTable select { min-height: 48px; }
+.defenseMapSetup { gap: var(--space-2); margin: var(--space-2) 0; }
+.attackTargetSetting { display: grid; gap: var(--space-1); max-width: 320px; margin: var(--space-2) 0; }
