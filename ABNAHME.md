@@ -1,5 +1,15 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.10 · Aufschlag-Matchplan
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Aufschlag-Matchplan | Gruppierung nach Gegner-Rotation, Empfänger (ID, Nummer oder Regelplatz), Aufschlagart und Zone. Druck, Breakpoint, bestes Ziel, Meiden, Satzfilter und fehlende Angaben. [Unit-Tests](tests/serve-plan.test.js) |
+| Erfassung nach dem Aufschlag | Zone und Art im Annahmeschritt, Vorbelegung der Art pro Aufschläger, Empfänger über Regelplatz ohne Nummer. Speicherung am Aufschlagkontakt. [Browsertest](tests/serve-plan.browser.cjs) |
+| Gegner-Libero-Automatik | Eintritt für den hinteren MB nach der Rallye, Rückkehr bei Rotation nach vorn, Undo über den Spielstand-Snapshot. Ohne Libero-Nummer oder zwei MB-Rollen bleibt der manuelle Ablauf aktiv. [Browsertest](tests/serve-plan.browser.cjs) |
+| Fokus-Modus | Standard an. Taktikfeld und Rallyliste ausgeblendet, Navigation nur mit Symbolen, Matchplan-Zeile bleibt. Unter **Mehr** schaltbar. Die klassische Ansicht prüft weiterhin [ipad-live-ux](tests/ipad-live-ux.test.cjs). |
+| Regression | 83 Node-Tests, 43 Chromium-Tests, 528 Migrationen, 72 Wechselabläufe und die fünf Prüfscripte im Projektstamm bestanden. **NICHT GETESTET:** WebKit und physisches iPad für dev.10. |
+
 ## iPad-Version dev.9.3
 
 | Prüfpunkt | Nachweis |

@@ -6,11 +6,12 @@ EVV QuickScout ist eine statische Volleyball-Scouting-App für den Einsatz am iP
 
 | | Stand bei der Übergabe |
 |---|---|
-| Entwicklungszweig | `dev/ipad-dev9-3` |
-| Geprüfter App-Stand | `7.19.1-qs2-dev.9.3` auf `19cd42fb94fac2b90349ae0d2601dfd8a0d56401` |
-| Abnahme | 80 Node-Tests, 42 Chromium-Tests und 42 Playwright-WebKit-Tests bestanden. Dazu 528 Migrationen alter Spielstände und 72 Wechselabläufe mit Reload und Undo. Der WebKit-Lauf auf `07f8fe1` verwendet dieselben Projektdateien mit zusätzlichem CI-Workflow. |
-| Bereitstellung | Dev.9.3 liegt als Entwurf in PR #10. Auf GitHub Pages war bei der Übergabe dev.9.1 veröffentlicht. Für Merge und produktive Bereitstellung gilt die gesonderte Freigabe aus der Projektanleitung. |
-| Offen | Der Test von dev.9.3 auf dem physischen iPad und in der Halle steht aus. Die Browserläufe verwenden simulierte iPad-Viewports und Touch-Eingaben. |
+| Entwicklungszweig | `dev/ipad-dev10-aufschlag` (baut auf `dev/ipad-dev9-3` auf) |
+| App-Stand | `7.19.1-qs2-dev.10` |
+| Neu in dev.10 | Aufschlag-Matchplan je Gegner-Rotation, Erfassung von Zielzone, Aufschlagart und Empfänger nach dem Aufschlag, Gegner-Libero-Automatik, Fokus-Modus für die Live-Ansicht. Details in [ABNAHME.md](ABNAHME.md). |
+| Abnahme dev.10 | 83 Node-Tests, 43 Chromium-Tests, 528 Migrationen alter Spielstände, 72 Wechselabläufe und die fünf Prüfscripte im Projektstamm bestanden. WebKit wurde für dev.10 nicht lokal ausgeführt. |
+| Bereitstellung | Auf GitHub Pages war bei der Übergabe dev.9.1 veröffentlicht. Für Merge und produktive Bereitstellung gilt die gesonderte Freigabe aus der Projektanleitung. |
+| Offen | WebKit-Lauf und Test auf dem physischen iPad in der Halle für dev.10. Die Browserläufe verwenden simulierte iPad-Viewports und Touch-Eingaben. |
 
 [Aktueller Abnahmestand](ABNAHME.md) · [PR #10](https://github.com/LehrerOldewurtel/evv-quickscout/pull/10) · [WebKit-Lauf](https://github.com/LehrerOldewurtel/evv-quickscout/actions/runs/50274875804)
 
@@ -19,6 +20,12 @@ EVV QuickScout ist eine statische Volleyball-Scouting-App für den Einsatz am iP
 **Spiele → TUS Schmidt** öffnet die Satz-2-Vorbereitung in einem eigenen lokalen Spielstand. Ein vorhandenes Spiel wie SG Aachen ist separat in der Spiele-Auswahl erreichbar. Satz 2 lässt sich bei **0:0 ohne Datei** beginnen. **R2** ist der änderbare EVV-Vorschlag. Die App zeigt beide Sechsen vor der Aufschlagwahl und danach P1 des eröffnenden Teams und P2 für den ersten Sideout des annehmenden Teams. Das sichtbare **24:26** aus Satz 1 übernimmt der Coach auf Wunsch ausdrücklich als reinen Endstand. Die Statistik zählt die tatsächlich erfassten Aktionen. Entwürfe mit Aufstellungen, Nummern und Aufschlagseite überstehen Reload und Spielwechsel. Ein bereits gestarteter Satz ist vor einem veralteten Setup-Tab geschützt. [Durchgängiger Schmidt-Test](tests/schmidt-entry.browser.cjs)
 
 Unter **Analyse → Training** sieht der Coach K1-Verluste nach Rotation und Zuspielerposition, Aufschlagfehler und bewertete Zielannahmen sowie gegnerische Angriffswege mit dokumentiertem Block und Abwehrkontakt. Ein erfasster Angriffsweg öffnet direkt die passende Abwehrvariante samt Landepunkten aus der gewählten Satz- oder Matchauswertung. [Hallenablauf](docs/HALLENABLAUF_DEV9.md) · [Statistiktests](tests/scouting-analysis.test.js)
+
+## Aufschlag-Matchplan (dev.10)
+
+Nach **Im Spiel** tippt der Coach optional die Zielzone 1–9 und die Aufschlagart an. Die Art ist pro Aufschläger mit dem letzten Wert vorbelegt. Danach wählt er Empfänger und Annahmequalität. Empfänger ohne bekannte Nummer werden über ihren Regelplatz P1–P6 erfasst. Die Auswertung `servePlan` in [scouting-analysis.js](scouting-analysis.js) gruppiert alle EVV-Aufschläge nach Gegner-Rotation, Empfänger, Art und Zone. Sie zeigt Druck (Ass oder A0/A1), Breakpoint-Quote, das beste Ziel ab zwei bewerteten Aufschlägen und einen Empfänger, den man meiden sollte. Die Empfehlung erscheint live beim EVV-Aufschlag, in der Auszeit, unter **Analyse** und unter **Matchplan**.
+
+Der Gegner-Libero ersetzt bei aktivierter Automatik den jeweils hinteren MB. Voraussetzung sind die Libero-Nummer und zwei MB-Rollen in der Gegner-Startsechs. Fehlt etwas, zeigt die Gegnerkarte den Grund an und der manuelle Ablauf bleibt aktiv. Der Fokus-Modus blendet Taktikfeld und Rallyliste in der Live-Ansicht aus. Er ist unter **Mehr** abschaltbar und wird pro Gerät gespeichert. Ältere Release-Notizen liegen in [docs/archiv](docs/archiv/README.md). Die Tests laufen mit `npm test` und `npm run test:browser`.
 
 ## Fachliche Leitplanken
 

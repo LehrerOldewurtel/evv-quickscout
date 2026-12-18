@@ -1,1 +1,1 @@
-globalThis.EVV_VERSION="7.19.1-qs2-dev.9.3";
+globalThis.EVV_VERSION="7.19.1-qs2-dev.10";

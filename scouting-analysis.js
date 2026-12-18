@@ -407,7 +407,88 @@
     };
   }
 
-  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary });
+  // Aufschlag-Matchplan: Wer nimmt beim Gegner in welcher Rotation mit welchem EVV-Aufschlag schlecht an?
+  // Druck = Ass oder gegnerische Annahme A0/A1. Breakpoint = EVV gewinnt die Rallye nach eigenem Aufschlag.
+  function servePlan(rallies, { set = null, minSample = 5, minCombo = 2 } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : 5;
+    const isRotation = value => Number.isInteger(value) && value >= 1 && value <= 6;
+    const rows = serveAttempts(sample).filter(serve => serve.side === 'EVV').map(serve => {
+      const chain = serve.rally.chain || [];
+      const reception = serve.result === 'IN'
+        ? chain.find(contact => contact.type === 'Reception' && contact.side === 'Gegner') || null : null;
+      const position = Number.isInteger(reception?.position) && reception.position >= 1 && reception.position <= 6 ? reception.position : null;
+      const number = String(reception?.player ?? '').match(/^#?([1-9]\d{0,4})$/)?.[1] || null;
+      const receiverKey = reception?.playerId ? `id:${reception.playerId}` : number ? `number:${number}` : position ? `pos:${position}` : null;
+      const opponentRotation = isRotation(serve.rally.opponentRotation) ? serve.rally.opponentRotation : null;
+      return {
+        ...serve, opponentRotation, receiverKey, receiverPosition: position,
+        receiverNumber: number, receiverRole: typeof reception?.role === 'string' && reception.role !== '?' ? reception.role : null,
+        pressure: serve.result === 'ACE' || ['A0', 'A1'].includes(serve.quality),
+        perfect: serve.quality === 'A3',
+        breakpoint: ['EVV', 'Gegner'].includes(serve.rally.winner) ? serve.rally.winner === 'EVV' : null,
+      };
+    });
+    const metrics = list => {
+      const inPlay = list.filter(row => row.result !== 'ERROR');
+      const rated = inPlay.filter(row => row.quality || row.result === 'ACE');
+      const decided = list.filter(row => typeof row.breakpoint === 'boolean');
+      return {
+        attempts: list.length, aces: list.filter(row => row.result === 'ACE').length,
+        errors: list.filter(row => row.result === 'ERROR').length,
+        rated: rated.length, pressure: rated.filter(row => row.pressure).length,
+        perfect: rated.filter(row => row.perfect).length,
+        breakpoints: decided.filter(row => row.breakpoint).length, decided: decided.length,
+        smallSample: list.length > 0 && list.length < minimum,
+      };
+    };
+    const group = (list, keyFor) => {
+      const groups = new Map();
+      for (const row of list) {
+        const key = keyFor(row);
+        if (key == null) continue;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      return groups;
+    };
+    const receiverInfo = list => {
+      const last = list.at(-1);
+      return { key: last.receiverKey, playerId: last.receiverId || null, number: list.map(row => row.receiverNumber).findLast(Boolean) || null,
+        position: last.receiverPosition, role: list.map(row => row.receiverRole).findLast(Boolean) || null };
+    };
+    // Rang: höchster Druckanteil, dann mehr Beobachtungen.
+    const byPressure = (a, b) => (b.pressure / Math.max(1, b.rated)) - (a.pressure / Math.max(1, a.rated)) || b.rated - a.rated;
+    const rotations = [1, 2, 3, 4, 5, 6].map(rotation => {
+      const list = rows.filter(row => row.opponentRotation === rotation);
+      const receivers = [...group(list.filter(row => row.receiverKey), row => row.receiverKey)]
+        .map(([, entries]) => ({ ...receiverInfo(entries), ...metrics(entries) })).sort(byPressure);
+      const zones = [...group(list.filter(row => row.serveTargetZone && row.result !== 'ERROR'), row => row.serveTargetZone)]
+        .map(([zone, entries]) => ({ zone, ...metrics(entries) })).sort(byPressure);
+      const kinds = [...group(list.filter(row => row.serveKind), row => row.serveKind)]
+        .map(([kind, entries]) => ({ kind, ...metrics(entries) })).sort(byPressure);
+      const combos = [...group(list.filter(row => row.receiverKey || row.serveTargetZone),
+        row => JSON.stringify([row.receiverKey, row.serveKind, row.serveTargetZone]))]
+        .map(([, entries]) => ({ receiver: entries[0].receiverKey ? receiverInfo(entries) : null,
+          kind: entries[0].serveKind, zone: entries[0].serveTargetZone, ...metrics(entries) }))
+        .filter(combo => combo.rated >= minCombo).sort(byPressure);
+      const best = combos.find(combo => combo.pressure > 0) || null;
+      const strong = receivers.filter(receiver => receiver.rated >= minCombo && receiver.perfect > 0)
+        .sort((a, b) => b.perfect / b.rated - a.perfect / a.rated || b.rated - a.rated)[0] || null;
+      return { rotation, ...metrics(list), receivers, zones, kinds, combos, recommendation: best, avoid: strong && strong.key !== best?.receiver?.key ? strong : null };
+    });
+    const total = metrics(rows);
+    return {
+      set, minSample: minimum, ...total,
+      unknownRotation: rows.filter(row => !row.opponentRotation).length,
+      unknownReceiver: rows.filter(row => row.result === 'IN' && !row.receiverKey).length,
+      unknownZone: rows.filter(row => row.result !== 'ERROR' && !row.serveTargetZone).length,
+      unknownKind: rows.filter(row => !row.serveKind).length,
+      rotations,
+    };
+  }
+
+  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);
