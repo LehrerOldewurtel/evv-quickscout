@@ -224,6 +224,10 @@
   }
   document.addEventListener("keydown", event => {
     if (!enabled || event.defaultPrevented || event.isComposing) return;
+    // Gehaltene Tasten nicht wiederholt auslösen (sonst mehrere Punkte oder Undos).
+    if (event.repeat) return;
+    // Kürzel nur in der Live-Erfassung, nicht in Analyse, Matchplan oder Aufstellung.
+    if (typeof view !== "undefined" && typeof tab !== "undefined" && (view !== "live" || !["rally", "opponent"].includes(tab))) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (modalOpen() || typingTarget(document.activeElement)) return;
     // Ein fokussierter Button würde Leertaste selbst auslösen: Fokus vorher lösen.
@@ -242,6 +246,16 @@
   // Schnittstelle für den commit-Hook in app.js: Videozeit in Sekunden oder null.
   globalThis.QSVideoEntry = {
     videoTime: () => enabled ? parseVideoTime(timeInput.value) : null,
+    // Liefert die Zeit genau einmal und leert das Feld, damit Folge-Rallyes sie nicht erben.
+    consumeVideoTime: () => {
+      if (!enabled) return null;
+      const seconds = parseVideoTime(timeInput.value);
+      if (seconds !== null) {
+        timeInput.value = "";
+        timeInput.placeholder = `zuletzt ${formatVideoTime(seconds)}`;
+      }
+      return seconds;
+    },
     parseVideoTime,
     formatVideoTime,
     enabled: () => enabled,

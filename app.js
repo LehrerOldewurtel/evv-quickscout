@@ -1000,10 +1000,12 @@ function editOpponentLibero(position,back=()=>opponentCourt(true)){
   ${canSwitch?`<button id="oppLEnter">Zu ${esc(labelFor(players[0]))} wechseln</button>`:""}</div>`:"";
  const history=opponentHistory();
  modal(`<h2>Gegner-Libero · Satz ${st.set}</h2><p>${esc(summary)}</p>${entry}${onCourt}
-  <details${team.liberos.length?"":" open"}><summary>Libero-Meldung</summary><div class="grid2">${registration}</div><button id="oppLRegister">Meldung speichern</button></details>
+  <details${team.liberos.length?"":" open"}><summary>Libero-Meldung</summary><div class="grid2">${registration}</div><button id="oppLRegister">Meldung speichern</button><label class="pickRow"><input id="oppLAuto" type="checkbox"${st.opponentLiberoAuto?" checked":""}> Automatik: Libero für beide MB hinten</label></details>
   ${injury}${expulsion}${bench}${!active&&(redesignation||newCandidate)?`<details><summary>Neuen Libero benennen</summary>${redesignation}${newCandidate}</details>`:""}
   ${history?`<details><summary>Wechselhistorie</summary>${history}</details>`:""}<button id="oppLCancel">Schließen</button>`);
  $("oppLCancel").onclick=back;
+ // Auch für ältere Spielstände nachträglich schaltbar.
+ $("oppLAuto").onchange=event=>{st.opponentLiberoAuto=event.target.checked;saveLocal();render();editOpponentLibero(position,back)};
  $("oppLRegister").onclick=()=>{
   if(!canRecordBetweenRallies())return;
   const numbers=[0,1].map(i=>$("oppLReg"+i).value.trim()),kept=numbers.filter(Boolean);
@@ -1798,13 +1800,18 @@ function withServeObservation(data){
  const aceZone=index>=0&&chain[index].result==="ACE"?data.targetZone:null;
  if(index<0&&!observation&&!reception)return data;
  const contact={...serve,...(index>=0?chain[index]:reception?{result:"IN"}:{})};
- if(observation?.kind)contact.serveKind=observation.kind;
+ // Eine nur vorbelegte Art wird nicht bei Aufschlagfehlern übernommen und sonst als vorbelegt gekennzeichnet.
+ if(observation?.kind&&!(observation.prefilled&&contact.result==="ERROR")){
+  contact.serveKind=observation.kind;
+  if(observation.prefilled)contact.serveKindPrefilled=true;
+ }
  if(contact.result!=="ERROR"&&(aceZone||observation?.zone))contact.serveTargetZone=aceZone||observation.zone;
  return {...data,chain:[contact,...chain.filter(item=>item.type!=="Serve")]};
 }
 // Video-Nacherfassung (video-entry.js): optionale Videozeit in Sekunden je Rallye.
 function withVideoTime(data){
- const seconds=globalThis.QSVideoEntry?.videoTime?.();
+ const entry=globalThis.QSVideoEntry;
+ const seconds=entry?.consumeVideoTime?entry.consumeVideoTime():entry?.videoTime?.();
  return Number.isInteger(seconds)&&seconds>=0?{...data,videoTime:seconds}:data;
 }
 const SERVE_KINDS={stand:"Standfloat",jumpFloat:"Sprungfloat",jumpSpin:"Sprung mit Topspin",other:"Anderer Aufschlag"};
@@ -3554,7 +3561,7 @@ function replayStartingServe(prepared){
  const interrupted=st.events.some(event=>(event.set===st.set||!Number.isInteger(event.set))&&
   (["penalty","scoreCorrection","sub","libero","liberoRedesignation","liberoUnavailable","liberoExpulsion"].includes(event.type)||
    (event.type==="lineupCorrection"&&!event.opening)));
- if(interrupted||st.subCount||st.opponentTeam.subCount||st.liberoOnCourt||st.opponentTeam.replacement){
+ if(interrupted||st.subCount||st.opponentTeam.subCount||st.liberoOnCourt||(st.opponentTeam.replacement&&!st.opponentLiberoAuto)){
   return {issue:"Zuordnung offen. Wechsel, Libero-Ereignisse oder Korrekturen im laufenden Satz unterbrechen die belegte Folge ab Satzbeginn."};
  }
  const {picked,away}=prepared;
@@ -3651,6 +3658,8 @@ function correctLineup(){
     const position=away.ids.indexOf(team.replacement.replaced)+1;
     st.opponentTeam.replacement={...team.replacement,pending:!opponentLiberoEligible(position)};
    }else st.opponentTeam.replacement=null;
+   // Automatik-Ersetzung passt zur alten Folge: verwerfen und für die korrigierte Aufstellung neu bestimmen.
+   if(st.opponentLiberoAuto){st.opponentTeam.replacement=null;applyAutomaticOpponentLibero();}
    if(st.liberoReplacedId&&!picked.ids.includes(st.liberoReplacedId)){
     st.liberoOnCourt="";st.liberoReplacedId="";st.liberoActive=false;st.liberoPendingReturn=false;
    }else if(st.liberoOnCourt){
@@ -3801,7 +3810,8 @@ $("unforcedError").onclick=unforcedErrorDialog;
 $("startReceive").onclick=()=>start(false);$("startServe").onclick=()=>start(true);
 function undoLast(){
  if(view!=="live"||!st.started)return toast("Undo nur in LIVE");
- if(draft.step==="evvReceptionGrade")return draftBack();
+ // Bei offenem Rallye-Entwurf nur den letzten Erfassungsschritt zurücknehmen, nie die gespeicherte Rallye.
+ if(draft.step)return draftHistory.length?draftBack():(draft={},clearDraftHistory(),serveObservation=null,render(),toast("Rallye-Entwurf verworfen"));
  const lastEvent=st.events[st.events.length-1];
  if(!draft.step&&!pendingMark&&undoLineupCorrection(lastEvent)){
   st.events.pop();render();toast("Letzte Aufstellungskorrektur zurückgesetzt");return;

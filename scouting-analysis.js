@@ -419,7 +419,8 @@
         ? chain.find(contact => contact.type === 'Reception' && contact.side === 'Gegner') || null : null;
       const position = Number.isInteger(reception?.position) && reception.position >= 1 && reception.position <= 6 ? reception.position : null;
       const number = String(reception?.player ?? '').match(/^#?([1-9]\d{0,4})$/)?.[1] || null;
-      const receiverKey = reception?.playerId ? `id:${reception.playerId}` : number ? `number:${number}` : position ? `pos:${position}` : null;
+      // Nummer vor ID: so fallen Annahmen vor und nach dem Nachtragen einer Nummer zusammen.
+      const receiverKey = number ? `number:${number}` : reception?.playerId ? `id:${reception.playerId}` : position ? `pos:${position}` : null;
       const opponentRotation = isRotation(serve.rally.opponentRotation) ? serve.rally.opponentRotation : null;
       return {
         ...serve, opponentRotation, receiverKey, receiverPosition: position,

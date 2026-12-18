@@ -1,5 +1,16 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.11 · Nacherfassung, Bedienung und Design
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Video-Nacherfassung | Tastaturmodus unter **Mehr**, Kürzel nur in der Live-Erfassung, keine Wiederholung bei gehaltener Taste, Videozeit je Rallye (Feld wird nach dem Speichern geleert). [Browsertest](tests/video-entry.browser.cjs) |
+| Live-Bedienung | K1-Schritt mit großen Annahme-Buttons und Gegner-Aufschlagdetails, schlanke Kopfzeile im Fokus-Modus, Hochformat ohne horizontales Scrollen, Trefferflächen ab 48 px. [Browsertest](tests/live-ux.browser.cjs) |
+| Design | Tokens und Qualitätsskala A3–A0/D3–D0 in [quickscout-theme.css](quickscout-theme.css), Kontrast mindestens WCAG AA. |
+| Unabhängige Prüfung | 7 Befunde, davon 3 wichtig, alle behoben oder entschieden: Aufschlagfolge mit Libero-Automatik, Undo im Rallye-Entwurf nimmt nur den letzten Schritt zurück, Autorepeat, vorbelegte Aufschlagart gekennzeichnet (`serveKindPrefilled`), Empfänger nach Nummer zusammengeführt, Videozeit nicht wiederholt. Eine sofortige manuelle Korrektur der Libero-Automatik bleibt erlaubt. [Prüftests](tests/review-dev11.browser.cjs), [bestätigte Abläufe](tests/review-dev11-checks.browser.cjs) |
+| Regression | 83 Node-Tests, 62 Chromium-Tests, 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+| Offen | Automatik wählt bei zwei Liberos immer den ersten gemeldeten. Live-Hinweise des Aufschlagplans beziehen sich auf den laufenden Satz. |
+
 ## Version dev.10 · Aufschlag-Matchplan
 
 | Prüfpunkt | Nachweis |

@@ -113,7 +113,9 @@ test('Video-Nacherfassung: Kürzel erfassen eine komplette EVV-Aufschlag-Rallye 
   const reception = rally.chain.find(contact => contact.type === 'Reception');
   assert.equal(rally.reception, 'A0');
   if (expectedAct.startsWith('orp|')) assert.equal(reception.position, Number(expectedAct.split('|')[1]));
-  assert.equal(await page.locator('#videoTimeInput').inputValue(), '01:05', 'Videozeit bleibt nach dem Erfassen stehen');
+  // Die Zeit gilt nur für diese Rallye: Feld wird geleert, der letzte Wert steht als Platzhalter.
+  assert.equal(await page.locator('#videoTimeInput').inputValue(), '');
+  assert.match(await page.locator('#videoTimeInput').getAttribute('placeholder'), /zuletzt 01:05/);
 
   // Backspace = Undo
   await key(page, 'Backspace');
