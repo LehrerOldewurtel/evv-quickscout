@@ -6,7 +6,7 @@ const CACHE=CACHE_PREFIX+String(globalThis.EVV_VERSION).replaceAll('.','-');
 const LAUNCHERS=new Set(['start.html','spiel.html']);
 const ASSETS=new Set([
  'index.html',...LAUNCHERS,'styles.css','quickscout-theme.css','version.js','app.js','compact.js','manifest.webmanifest',
- 'formationen.js','court-board.js','court-board.css','scouting-analysis.js','matchplan.js','matchplan.css',
+ 'formationen.js','court-board.js','court-board.css','scouting-analysis.js','matchplan.js','matchplan.css','video-entry.js','video-entry.css',
 ]);
 const INDEX=new URL('index.html',SCOPE).href;
 
