@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
 
+  // Einheitliche Schwelle für „kleine Stichprobe“ in Analyse und Live-Hinweisen.
+  const SMALL_SAMPLE = 5;
   const targets = ['IV', 'III', 'II', 'Hinterfeld'];
   const qualities = { A3: 'A+', A2: 'A~', A1: 'A−' };
   const receptionQualities = ['A0', ...Object.keys(qualities)];
@@ -409,9 +411,9 @@
 
   // Aufschlag-Matchplan: Wer nimmt beim Gegner in welcher Rotation mit welchem EVV-Aufschlag schlecht an?
   // Druck = Ass oder gegnerische Annahme A0/A1. Breakpoint = EVV gewinnt die Rallye nach eigenem Aufschlag.
-  function servePlan(rallies, { set = null, minSample = 5, minCombo = 2 } = {}) {
+  function servePlan(rallies, { set = null, minSample = SMALL_SAMPLE, minCombo = 2 } = {}) {
     const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
-    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : 5;
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
     const isRotation = value => Number.isInteger(value) && value >= 1 && value <= 6;
     const rows = serveAttempts(sample).filter(serve => serve.side === 'EVV').map(serve => {
       const chain = serve.rally.chain || [];
@@ -489,7 +491,177 @@
     };
   }
 
-  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan });
+  // Welche Seite hat den Punkt durch einen eigenen Fehler abgegeben? Gibt 'EVV', 'Gegner' oder null zurück.
+  function errorPointSide(rally) {
+    const lost = rally.winner === 'EVV' ? 'Gegner' : rally.winner === 'Gegner' ? 'EVV' : null;
+    if (!lost) return null;
+    if (rally.unforcedErrorSide === lost) return lost;
+    const last = (rally.chain || []).at(-1);
+    if (last?.side === lost) {
+      if (['Serve', 'Attack', 'SecondBall'].includes(last.type) && last.result === 'ERROR') return lost;
+      if (['Reception', 'Defense'].includes(last.type) && rally.result === 'DIRECT_ERROR') return lost;
+      if (last.type === 'Reception' && last.quality === 'A0' && lost === 'EVV' && rally.result === 'DIRECT_ERROR') return lost;
+      return null;
+    }
+    if (!last) {
+      if (lost === 'EVV' && ((rally.event === 'Serve' && rally.serve === 'ERROR') || (rally.event === 'Attack' && rally.result === 'ERROR'))) return 'EVV';
+      if (lost === 'Gegner' && rally.event === 'OpponentServe' && rally.result === 'ERROR') return 'Gegner';
+    }
+    return null;
+  }
+
+  // Erster EVV-Angriff nach der Annahme und Ausgang der Rallye.
+  // firstPoint = Punkt direkt im Erstangriff, firstError = Fehler/geblockt im Erstangriff,
+  // counterLost = Erstangriff gehalten, Rallye im Gegenangriff verloren, counterWon = später gewonnen.
+  function firstAttack(rally) {
+    const chain = rally.chain || [];
+    const start = chain.findIndex(contact => contact.side === 'EVV' && contact.type === 'Reception');
+    const rest = chain.slice(start + 1);
+    const index = rest.findIndex(contact => contact.side === 'EVV' && contact.type === 'Attack');
+    if (index < 0) return start < 0 && rally.event === 'Attack' && attackResults.has(rally.result)
+      ? { result: rally.result, route: targetFor(rally.zone) } : null;
+    const attack = rest[index];
+    const set = rest.slice(0, index).findLast(contact => contact.side === 'EVV' && contact.type === 'Set');
+    return { result: attack.result, route: targetFor(attack.route) || targetFor(set?.target) };
+  }
+
+  function receiveOutcome(rally) {
+    const result = firstAttack(rally)?.result || null;
+    const won = rally.winner === 'EVV';
+    if (!['EVV', 'Gegner'].includes(rally.winner)) return null;
+    if (pointResults.has(result) && won) return 'firstPoint';
+    if (errorResults.has(result) && !won) return 'firstError';
+    if (result && attackResults.has(result)) return won ? 'counterWon' : 'counterLost';
+    return won ? 'otherWon' : 'otherLost';
+  }
+
+  // Annahmematrix (Spiegel zu servePlan): Wie gut kommen wir nach Gegneraufschlag zum Sideout?
+  function receivePlan(rallies, { set = null, minSample = SMALL_SAMPLE } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const small = total => total > 0 && total < minimum;
+    const isRotation = value => Number.isInteger(value) && value >= 1 && value <= 6;
+    const k1 = sample.filter(rally => rallyPhase(rally) === 'K1' && ['EVV', 'Gegner'].includes(rally.winner));
+    const receptions = new Map(receptionAttempts(k1).filter(contact => contact.side === 'EVV').map(contact => [contact.rally, contact]));
+    const serves = new Map(serveAttempts(k1).filter(serve => serve.side === 'Gegner').map(serve => [serve.rally, serve]));
+    const rows = k1.map(rally => {
+      const reception = receptions.get(rally) || null;
+      const serve = serves.get(rally) || null;
+      const quality = reception?.quality || null;
+      return {
+        rally, rotation: isRotation(rally.rotation) ? rally.rotation : null, won: rally.winner === 'EVV', quality,
+        receiverId: reception?.playerId || null, receiver: reception?.player || null, serve,
+        ace: serve?.result === 'ACE', serveError: serve?.result === 'ERROR',
+        good: ['A3', 'A2'].includes(quality), outcome: quality ? receiveOutcome(rally) : null,
+        attack: quality ? firstAttack(rally) : null,
+      };
+    });
+    const qualityCounts = list => Object.fromEntries(['A3', 'A2', 'A1', 'A0'].map(q => [q, list.filter(row => row.quality === q).length]));
+    const goodStats = list => {
+      const good = list.filter(row => row.good);
+      const count = name => good.filter(row => row.outcome === name).length;
+      return { total: good.length, won: good.filter(row => row.won).length, firstPoint: count('firstPoint'),
+        firstError: count('firstError'), counterWon: count('counterWon'), counterLost: count('counterLost'),
+        otherWon: count('otherWon'), otherLost: count('otherLost'), smallSample: small(good.length),
+        // Erstangriff nach guter Annahme je Angriffsweg (IV, III, II, Hinterfeld)
+        routes: targets.map(route => {
+          const list = good.filter(row => row.attack?.route === route && attackResults.has(row.attack.result));
+          return { route, attempts: list.length, points: list.filter(row => pointResults.has(row.attack.result)).length,
+            errors: list.filter(row => errorResults.has(row.attack.result)).length, smallSample: small(list.length) };
+        }).filter(route => route.attempts) };
+    };
+    const metrics = list => {
+      const rated = list.filter(row => row.quality || row.ace);
+      return {
+        total: list.length, won: list.filter(row => row.won).length, rated: rated.length,
+        qualities: qualityCounts(list), aces: list.filter(row => row.ace).length,
+        serveErrors: list.filter(row => row.serveError).length,
+        pressure: rated.filter(row => row.ace || ['A0', 'A1'].includes(row.quality)).length,
+        good: goodStats(list), smallSample: small(list.length),
+      };
+    };
+    const group = (list, keyFor) => {
+      const groups = new Map();
+      for (const row of list) {
+        const key = keyFor(row);
+        if (key == null) continue;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      return groups;
+    };
+    const received = rows.filter(row => row.quality);
+    const receivers = [...group(received, row => row.receiverId || row.receiver || null)].map(([key, list]) => ({
+      key, playerId: list.at(-1).receiverId, player: list.at(-1).receiver, count: list.length, share: ratio(list.length, received.length),
+      ...metrics(list),
+    })).sort((a, b) => b.count - a.count || b.won - a.won);
+    const opponentNumber = serve => String(serve?.player ?? '').match(/^#?([1-9]\d{0,4})$/)?.[1] || null;
+    const servers = [...group(rows.filter(row => row.serve), row => {
+      const number = opponentNumber(row.serve);
+      return number ? `number:${number}` : row.serve.playerId ? `id:${row.serve.playerId}` : null;
+    })].map(([key, list]) => {
+      const sub = (field, valid) => [...group(list.filter(row => valid(row.serve[field])), row => row.serve[field])]
+        .map(([value, entries]) => ({ value, ...metrics(entries) })).sort((a, b) => b.pressure - a.pressure || b.total - a.total);
+      return {
+        key, playerId: list.map(row => row.serve.playerId).findLast(Boolean) || null,
+        number: list.map(row => opponentNumber(row.serve)).findLast(Boolean) || null,
+        ...metrics(list),
+        kinds: sub('serveKind', value => typeof value === 'string' && value),
+        zones: sub('serveTargetZone', value => Number.isInteger(value)),
+      };
+    }).sort((a, b) => b.pressure - a.pressure || b.total - a.total);
+    const rotations = [1, 2, 3, 4, 5, 6].map(rotation => ({ rotation, ...metrics(rows.filter(row => row.rotation === rotation)) }));
+    const decided = rotations.filter(row => row.total > 0);
+    // Schwächste K1-Rotation: niedrigste Sideout-Quote, bei Gleichstand mehr Ballwechsel.
+    const weakest = decided.slice().sort((a, b) => a.won / a.total - b.won / b.total || b.total - a.total)[0] || null;
+    return {
+      set, minSample: minimum, ...metrics(rows),
+      unrated: rows.filter(row => !row.quality && !row.serveError && !row.ace).length,
+      unknownRotation: rows.filter(row => !row.rotation).length,
+      unknownReceiver: received.filter(row => !row.receiverId && !row.receiver).length,
+      unknownServer: rows.filter(row => !row.serve || (!opponentNumber(row.serve) && !row.serve.playerId)).length,
+      rotations, receivers, servers, weakest,
+    };
+  }
+
+  // Landepunkte der Angriffspunkte einer Seite aus den Feldmarkierungen (Zone 1–9).
+  function killZones(marks, { side = 'Gegner', set = null } = {}) {
+    const kinds = side === 'Gegner' ? ['OPP_KILL'] : ['KILL'];
+    const list = (marks || []).filter(mark => mark && mark.side === side && kinds.includes(mark.kind) &&
+      (set == null || mark.set === set) && Number.isInteger(mark.zone) && mark.zone >= 1 && mark.zone <= 9);
+    const counts = new Map();
+    for (const mark of list) counts.set(mark.zone, (counts.get(mark.zone) || 0) + 1);
+    return { total: list.length, zones: [...counts].map(([zone, count]) => ({ zone, count })).sort((a, b) => b.count - a.count || a.zone - b.zone) };
+  }
+
+  // Satzvergleich: Sideout, Breakpoint, Druck und Fehlerpunkte je Satz und je EVV-Rotation.
+  function setComparison(rallies, { minSample = SMALL_SAMPLE } = {}) {
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const small = total => total > 0 && total < minimum;
+    const sets = [...new Set(rallies.map(rally => rally.set).filter(Number.isInteger))].sort((a, b) => a - b);
+    const rate = list => ({ ...ratio(list.filter(rally => rally.winner === 'EVV').length, list.length), smallSample: small(list.length) });
+    const phaseList = (list, phase) => list.filter(rally => rallyPhase(rally) === phase && ['EVV', 'Gegner'].includes(rally.winner));
+    const row = list => {
+      const ownServes = serveAttempts(list).filter(serve => serve.side === 'EVV' && serve.result !== 'ERROR');
+      const ownRated = ownServes.filter(serve => serve.quality || serve.result === 'ACE');
+      const against = receivePlan(list, { minSample: minimum });
+      const errors = list.map(errorPointSide);
+      const lost = list.filter(rally => rally.winner === 'Gegner').length;
+      return {
+        rallies: list.length, sideout: rate(phaseList(list, 'K1')), breakpoint: rate(phaseList(list, 'K2')),
+        pressure: { ...ratio(ownRated.filter(serve => serve.result === 'ACE' || ['A0', 'A1'].includes(serve.quality)).length, ownRated.length), smallSample: small(ownRated.length) },
+        pressureAgainst: { ...ratio(against.pressure, against.rated), smallSample: small(against.rated) },
+        errors: { ...ratio(errors.filter(side => side === 'EVV').length, lost), opponent: errors.filter(side => side === 'Gegner').length },
+        rotations: [1, 2, 3, 4, 5, 6].map(rotation => {
+          const inRotation = list.filter(rally => rally.rotation === rotation);
+          return { rotation, sideout: rate(phaseList(inRotation, 'K1')), breakpoint: rate(phaseList(inRotation, 'K2')) };
+        }),
+      };
+    };
+    return { minSample: minimum, sets: sets.map(set => ({ set, ...row(rallies.filter(rally => rally.set === set)) })), total: row(rallies) };
+  }
+
+  const api = Object.freeze({ SMALL_SAMPLE, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

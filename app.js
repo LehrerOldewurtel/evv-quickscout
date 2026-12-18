@@ -1579,7 +1579,7 @@ function plannedServeTargetId(number=st.matchplan?.serveTargetNumber){
 }
 
 function matchplanView(){
- $("flow").innerHTML=`<h2>Matchplan</h2>${st.started?`<section id="matchplanServePlan">${servePlanReport(st.rallies)}</section>`:""}<div id="matchplanEditor"></div>`;
+ $("flow").innerHTML=`<h2>Matchplan</h2>${st.started?`<section id="matchplanServePlan">${servePlanReport(st.rallies,{scopeLabel:`laufender Satz ${st.set}`})}</section>`:""}<div id="matchplanEditor"></div>`;
  globalThis.EVV_MATCHPLAN?.mount($("matchplanEditor"),{
   ...matchplanContext(),
   focus:matchplanFocus,
@@ -1650,8 +1650,9 @@ function showTimeoutCourt(){
  const k2=plan?.rateStatus(liveMetrics?.k2||{count:0,total:0},config.rates.k2,config.minSample);
  const leaderText=opponentLeader?`#${esc(opponentLeader.number)}${opponentLeader.position?` · P${opponentLeader.position}`:""} · ${opponentLeader.tied>1?"Gleichstand":"meiste dokumentierte Angriffspunkte"} · ${opponentLeader.points}/${opponentLeader.attempts} · ${opponentLeader.rotation?`S${st.set}, Gegner-R${st.oppRot}`:"Match"}${opponentLeader.route?` · ${esc(opponentLeader.route.name)} ${opponentLeader.route.points}/${opponentLeader.route.attempts}`:""}`:"Für die aktuelle Gegner-Sechs fehlen zugeordnete Angriffspunkte.";
  modal(`<h2>Auszeit · ${st.e}:${st.o}</h2><p class="small">EVV – ${esc(opponent.name)} · Satz ${st.set} · ${esc(setterPositionLabel(currentSetterPosition()))} · ${timeoutSummary()}</p>
+ ${timeoutQuickLines(opponentLeader)}
  <div class="timeoutAnalysis">
-  <section id="timeoutServe"><h3>1. Aufschlag</h3>${servePlanHint(st.oppRot)}${servePlanHint(st.oppRot%6+1,{compact:true})}${servePressure(serves)}${servePlan?`<p>Ziel #${servePlan.number}: ${servePlan.count}/${servePlan.total} · ${servePlan.unknown} ohne belegten Empfänger. A0/A1: ${servePlan.weak}/${servePlan.rated} bei #${servePlan.number}.</p>`:""}${k2?`<p>K2: ${k2.count}/${k2.total} (${pct(k2.count,k2.total)}) · Soll ${config.rates.k2} %${k2.status==="neutral"?" · kleine Stichprobe":""}</p>`:""}<details><summary>Aufschläge im laufenden Satz</summary>${serveReport(rr)}</details></section>
+  <section id="timeoutServe"><h3>1. Aufschlag · laufender Satz</h3>${servePlanHint(st.oppRot)}${servePlanHint(st.oppRot%6+1,{compact:true})}${servePressure(serves)}${servePlan?`<p>Ziel #${servePlan.number}: ${servePlan.count}/${servePlan.total} · ${servePlan.unknown} ohne belegten Empfänger. A0/A1: ${servePlan.weak}/${servePlan.rated} bei #${servePlan.number}.</p>`:""}${k2?`<p>K2: ${k2.count}/${k2.total} (${pct(k2.count,k2.total)}) · Soll ${config.rates.k2} %${k2.status==="neutral"?" · kleine Stichprobe":""}</p>`:""}<details><summary>Aufschläge im laufenden Satz</summary>${serveReport(rr)}</details></section>
   <section id="timeoutLosses"><h3>2. Wo verlieren wir Punkte?</h3>${unforcedReport(rr)}${lossReport(rr)}</section>
   <section id="timeoutDefense"><h3>3. Abwehr umstellen</h3><p>${leaderText}</p><div class="timeoutRoutes">${routeButtons}</div><details><summary>Block und Abwehr · Satz ${st.set}</summary>${blockReport(rr)}${defenseReport(rr)}</details><details><summary>Aktuelle Aufstellung ansehen</summary><div id="timeoutCourt"></div></details></section>
  </div><div class="grid2"><button id="timeoutNotes">Stiftnotizen</button><button id="timeoutClose">Zurück zum Spiel</button></div>`);
@@ -2620,16 +2621,18 @@ function servePlanHint(rotation=st.oppRot,{compact=false}={}){
  const row=plan?.rotations?.[rotation-1];
  if(!row)return "";
  const rec=row.recommendation;
- const base=`Gegner R${rotation}`;
+ const base=`Gegner R${rotation} · laufender Satz`;
+ const title=` title="Aufschlagplan aus dem laufenden Satz ${st.set}. Kleine Stichprobe unter ${smallSampleLimit()} bewerteten Aufschlägen."`;
  if(!rec){
   const reason=row.attempts?`${row.attempts} Aufschläge, noch kein Muster`:"noch keine Daten";
-  return `<p class="servePlanHint neutral"><b>${base}</b> · ${reason}</p>`;
+  return `<p class="servePlanHint neutral"${title}><b>${base}</b> · ${reason}</p>`;
  }
  const avoid=row.avoid&&!compact?` · meiden: ${esc(servePlanReceiver(row.avoid))} (${row.avoid.perfect}/${row.avoid.rated} A3)`:"";
- return `<p class="servePlanHint"><b>${base} · Ziel:</b> ${esc(servePlanCombo(rec))} · Druck ${rec.pressure}/${rec.rated}${rec.rated<3?" · kleine Stichprobe":""}${avoid}</p>`;
+ return `<p class="servePlanHint"${title}><b>${base} · Ziel:</b> ${esc(servePlanCombo(rec))} · Druck ${rec.pressure}/${rec.rated}${rec.rated<smallSampleLimit()?" · kleine Stichprobe":""}${avoid}</p>`;
 }
-function servePlanReport(rallies,{set=null,title="Unser Aufschlag · Gegner-Annahme je Rotation"}={}){
+function servePlanReport(rallies,{set=null,title="Unser Aufschlag · Gegner-Annahme je Rotation",scopeLabel=""}={}){
  const plan=servePlanFor(rallies,set);
+ if(scopeLabel)title+=` · ${scopeLabel}`;
  if(!plan)return "";
  if(!plan.attempts)return `<h2>${title}</h2><p>Noch keine EVV-Aufschläge erfasst.</p>`;
  const ratio=(a,n)=>n?`${a}/${n} · ${pct(a,n)}`:"–";
@@ -2638,13 +2641,118 @@ function servePlanReport(rallies,{set=null,title="Unser Aufschlag · Gegner-Anna
   const receivers=row.receivers.map(receiver=>`${esc(servePlanReceiver(receiver))} ${receiver.pressure}/${receiver.rated}`).join(" · ")||"–";
   const rec=row.recommendation?`<b>${esc(servePlanCombo(row.recommendation))}</b><br><small>Druck ${row.recommendation.pressure}/${row.recommendation.rated} · Breakpoint ${row.recommendation.breakpoints}/${row.recommendation.decided}</small>`:"<small>noch kein Muster</small>";
   const avoid=row.avoid?`${esc(servePlanReceiver(row.avoid))}<br><small>${row.avoid.perfect}/${row.avoid.rated} A3</small>`:"–";
-  return `<tr${row.rotation===st.oppRot&&st.started&&!st.matchEnded?' class="currentRow"':""}><th scope="row">R${row.rotation}${row.smallSample?' <small title="kleine Stichprobe">·n</small>':""}</th><td>${row.attempts}${row.errors?` <small>(${row.errors} F)</small>`:""}</td><td>${ratio(row.pressure,row.rated)}</td><td>${ratio(row.breakpoints,row.decided)}</td><td>${receivers}</td><td>${rec}</td><td>${avoid}</td></tr>`;
+  return `<tr${row.rotation===st.oppRot&&st.started&&!st.matchEnded?' class="currentRow"':""}><th scope="row">R${row.rotation}${sampleMark(row.attempts)}</th><td>${row.attempts}${row.errors?` <small>(${row.errors} F)</small>`:""}</td><td>${ratio(row.pressure,row.rated)}</td><td>${ratio(row.breakpoints,row.decided)}</td><td>${receivers}</td><td>${rec}</td><td>${avoid}</td></tr>`;
  }).join("");
  const gaps=[plan.unknownReceiver?`${plan.unknownReceiver} ohne Empfänger`:"",plan.unknownZone?`${plan.unknownZone} ohne Zone`:"",plan.unknownKind?`${plan.unknownKind} ohne Aufschlagart`:"",plan.unknownRotation?`${plan.unknownRotation} ohne Gegner-Rotation`:""].filter(Boolean).join(" · ");
- return `<h2>${title}</h2><p class="small">Druck = Ass oder Annahme A0/A1 je bewertetem Aufschlag. Breakpoint = EVV gewinnt die Rallye nach eigenem Aufschlag. Empfehlung ab 2 bewerteten Aufschlägen derselben Kombination.</p>
+ return `<h2>${title}</h2><p class="small">Druck = Ass oder Annahme A0/A1 je bewertetem Aufschlag. Breakpoint = EVV gewinnt die Rallye nach eigenem Aufschlag. Empfehlung ab 2 bewerteten Aufschlägen derselben Kombination. ·n = kleine Stichprobe unter ${plan.minSample}.</p>
  <div class="statCards"><div class="statCard"><span>Druck gesamt</span><b>${pct(plan.pressure,plan.rated)}</b><small>${plan.pressure}/${plan.rated}</small></div><div class="statCard"><span>Breakpoint-Quote</span><b>${pct(plan.breakpoints,plan.decided)}</b><small>${plan.breakpoints}/${plan.decided}</small></div><div class="statCard"><span>Aufschlagfehler</span><b>${pct(plan.errors,plan.attempts)}</b><small>${plan.errors}/${plan.attempts}</small></div></div>
  <div class="tableScroll"><table class="statsTable servePlanTable"><thead><tr><th>Gegner</th><th>Aufschläge</th><th>Druck</th><th>Breakpoint</th><th>Empfänger · Druck</th><th>Bestes Ziel</th><th>Meiden</th></tr></thead><tbody>${rows}</tbody></table></div>
  ${gaps?`<p class="small">Fehlende Angaben: ${gaps}. Je vollständiger Empfänger und Zone erfasst sind, desto genauer die Empfehlung.</p>`:""}`;
+}
+// dev.12: Einheitliche Schwelle für „kleine Stichprobe“ aus scouting-analysis.js
+function smallSampleLimit(){return globalThis.EVV_SCOUTING?.SMALL_SAMPLE||5}
+function sampleMark(n){return n>0&&n<smallSampleLimit()?' <small class="smallSample" title="kleine Stichprobe">·n</small>':""}
+function ratioText(a,n){return n?`${a}/${n} · ${pct(a,n)}`:"–"}
+function receivePlanFor(rallies,set=null){return globalThis.EVV_SCOUTING?.receivePlan?.(rallies,{set})||null}
+function evvReceiverLabel(row){
+ const label=receptionPerson("EVV",row.playerId,row.player).label;
+ return (st.liberoIds||[]).includes(row.playerId)?`${label} (L)`:label;
+}
+function opponentServerLabel(row){
+ const label=receptionPerson("Gegner",row.playerId,row.number?`#${row.number}`:null).label;
+ return label==="offen"?"Aufschläger ohne Nummer":label;
+}
+// Hinweise in Worten zur Annahmematrix
+function receivePlanNotes(plan,marks=null,set=null){
+ const notes=[];
+ const g=plan.good;
+ if(g.total){
+  const lost=g.total-g.won;
+  const main=[["counterLost","Verluste meist im Gegenangriff nach gehaltenem Erstangriff"],["firstError","Verluste meist durch Fehler oder Block im Erstangriff"],["otherLost","Verluste meist vor dem Erstangriff"]]
+   .map(([key,text])=>[g[key],text]).sort((a,b)=>b[0]-a[0])[0];
+  const why=lost&&main[0]*2>=lost?` – ${main[1]} (${main[0]}/${lost})`:lost?` – Verluste verteilt: Erstangriff ${g.firstError}, Gegenangriff ${g.counterLost}, vor dem Angriff ${g.otherLost}`:"";
+  notes.push(`<li data-receive-note="good"><b>Sideout nach A3/A2: ${g.won}/${g.total}</b>${why}. Direkt im Erstangriff gepunktet: ${g.firstPoint}/${g.total}.${sampleMark(g.total)}</li>`);
+  const routeNames={IV:"Außen IV",III:"Mitte III",II:"Über II",Hinterfeld:"Hinterfeld"};
+  if(g.routes.length){
+   const weak=g.routes.filter(route=>route.attempts>=3).sort((a,b)=>a.points/a.attempts-b.points/b.attempts||b.attempts-a.attempts)[0];
+   notes.push(`<li data-receive-note="route"><b>Erstangriff nach A3/A2</b> · ${g.routes.map(route=>`${routeNames[route.route]||route.route} ${route.points}/${route.attempts}${sampleMark(route.attempts)}`).join(" · ")}${weak&&weak.points/weak.attempts<.34?` – ${routeNames[weak.route]} schwächster Weg (${weak.points} Punkt${weak.points===1?"":"e"} aus ${weak.attempts})`:""}.</li>`);
+  }
+ }
+ const liberos=(st.liberoIds||[]).filter(id=>plan.receivers.some(receiver=>receiver.playerId===id));
+ for(const id of liberos.length?liberos:(st.liberoIds||[]).slice(0,1)){
+  const row=plan.receivers.find(receiver=>receiver.playerId===id);
+  const name=receptionPerson("EVV",id,id).label;
+  if(row)notes.push(`<li data-receive-note="libero"><b>Annahmeanteil Libero ${esc(name)}: ${row.count}/${plan.rated}</b> · A3 ${row.qualities.A3}, A2 ${row.qualities.A2}, A1 ${row.qualities.A1}, A0 ${row.qualities.A0} · Sideout ${row.won}/${row.total}${row.qualities.A3+row.qualities.A2===row.count&&row.count/plan.rated<.25?" – sicher, aber selten in der Annahme":""}.</li>`);
+  else if(plan.rated)notes.push(`<li data-receive-note="libero"><b>Libero ${esc(name)}: keine erfasste Annahme</b> von ${plan.rated}.</li>`);
+ }
+ const weakReceiver=plan.receivers.filter(row=>row.rated>=2&&row.pressure>0).sort((a,b)=>b.pressure/b.rated-a.pressure/a.rated||b.rated-a.rated)[0];
+ if(weakReceiver)notes.push(`<li data-receive-note="receiver"><b>${esc(evvReceiverLabel(weakReceiver))}: A0/A1 ${weakReceiver.pressure}/${weakReceiver.rated}</b> · Sideout ${weakReceiver.won}/${weakReceiver.total} – schwächster Annahmespieler, Riegel und Laufwege prüfen.${sampleMark(weakReceiver.rated)}</li>`);
+ if(plan.weakest)notes.push(`<li data-receive-note="rotation"><b>Schwächste K1-Rotation: EVV-R${plan.weakest.rotation} · Sideout ${plan.weakest.won}/${plan.weakest.total}</b>${plan.weakest.good.total?` · nach A3/A2 ${plan.weakest.good.won}/${plan.weakest.good.total}`:""}.${sampleMark(plan.weakest.total)}</li>`);
+ const landing=marks&&globalThis.EVV_SCOUTING?.killZones?.(marks,{set});
+ const top=landing?.zones[0];
+ if(top&&top.count>=2)notes.push(`<li data-receive-note="landing"><b>Gegner-Angriffspunkte landen meist in Zone ${top.zone} (${ZONE_NAMES[top.zone]}): ${top.count}/${landing.total}</b> – Abwehr dort absichern.${sampleMark(landing.total)}</li>`);
+ return notes.length?`<ul class="receivePlanNotes">${notes.join("")}</ul>`:"";
+}
+function receivePlanReport(rallies,{set=null,title="Unsere Annahme · K1 je Rotation",print=false,marks=null}={}){
+ const plan=receivePlanFor(rallies,set);
+ if(!plan)return "";
+ if(!plan.total)return `<h2>${title}</h2><p>Noch keine K1-Ballwechsel mit Ausgang erfasst.</p>`;
+ const q=row=>`${row.qualities.A3} · ${row.qualities.A2} · ${row.qualities.A1} · ${row.qualities.A0}`;
+ const current=st.started&&!st.matchEnded&&!st.setEnded&&(set==null||set===st.set)?st.rot:null;
+ const rotations=plan.rotations.map(row=>row.total?`<tr${row.rotation===current&&!print?' class="currentRow"':""}><th scope="row">R${row.rotation}${sampleMark(row.total)}</th><td>${ratioText(row.won,row.total)}</td><td>${q(row)}</td><td>${ratioText(row.good.won,row.good.total)}</td><td>${row.good.firstPoint} · ${row.good.firstError} · ${row.good.counterLost}</td><td>${ratioText(row.pressure,row.rated)}</td></tr>`:
+  `<tr><th scope="row">R${row.rotation}</th><td colspan="5" class="small">Noch kein K1-Ballwechsel in dieser Rotation</td></tr>`).join("");
+ const players=plan.receivers.map(row=>`<tr><th scope="row">${esc(evvReceiverLabel(row))}${sampleMark(row.count)}</th><td>${row.share.count}/${row.share.total} · ${pct(row.share.count,row.share.total)}</td><td>${q(row)}</td><td>${ratioText(row.won,row.total)}</td><td>${ratioText(row.good.won,row.good.total)}</td></tr>`).join("");
+ const best=list=>list.find(item=>item.rated>=2&&item.pressure>0);
+ const servers=plan.servers.map(row=>{
+  const kind=best(row.kinds),zone=best(row.zones);
+  return `<tr><th scope="row">${esc(opponentServerLabel(row))}${sampleMark(row.total)}</th><td>${row.total}${row.serveErrors?` <small>(${row.serveErrors} F)</small>`:""}</td><td>${ratioText(row.pressure,row.rated)}</td><td>${kind?`${esc(SERVE_KINDS[kind.value]||kind.value)} ${kind.pressure}/${kind.rated}`:"–"}</td><td>${zone?`Zone ${zone.value} ${zone.pressure}/${zone.rated}`:"–"}</td></tr>`;
+ }).join("");
+ const gaps=[plan.unrated?`${plan.unrated} ohne bewertete Annahme`:"",plan.unknownRotation?`${plan.unknownRotation} ohne EVV-Rotation`:"",plan.unknownServer?`${plan.unknownServer}/${plan.total} ohne erfassten Gegner-Aufschläger`:""].filter(Boolean).join(" · ");
+ return `<h2>${title}</h2><p class="small">Sideout = EVV gewinnt den Ballwechsel nach Gegneraufschlag. Druck gegen uns = Gegner-Ass oder unsere Annahme A0/A1. ·n = kleine Stichprobe unter ${plan.minSample}.</p>
+ <div class="statCards"><div class="statCard"><span>Sideout</span><b>${pct(plan.won,plan.total)}</b><small>${plan.won}/${plan.total}</small></div><div class="statCard"><span>Sideout nach A3/A2</span><b>${pct(plan.good.won,plan.good.total)}</b><small>${plan.good.won}/${plan.good.total}</small></div><div class="statCard"><span>Druck gegen uns</span><b>${pct(plan.pressure,plan.rated)}</b><small>${plan.pressure}/${plan.rated}</small></div><div class="statCard"><span>Gegner-Aufschlagfehler</span><b>${pct(plan.serveErrors,plan.total)}</b><small>${plan.serveErrors}/${plan.total}</small></div></div>
+ ${receivePlanNotes(plan,marks,set)}
+ <div class="tableScroll"><table class="statsTable receivePlanTable" data-receive-table="rotation"><thead><tr><th>EVV</th><th>Sideout</th><th>A3 · A2 · A1 · A0</th><th>Sideout nach A3/A2</th><th>Erstangriff Punkt · Fehler · Verlust im Gegenangriff</th><th>Druck gegen uns</th></tr></thead><tbody>${rotations}</tbody></table></div>
+ <h3>Annahmeverteilung je Spieler</h3><div class="tableScroll"><table class="statsTable receivePlanTable" data-receive-table="player"><thead><tr><th>Spieler</th><th>Anteil</th><th>A3 · A2 · A1 · A0</th><th>Sideout</th><th>Sideout nach A3/A2</th></tr></thead><tbody>${players||'<tr><td colspan="5" class="small">Keine bewerteten Annahmen</td></tr>'}</tbody></table></div>
+ <h3>Gegner-Aufschläger · Druck gegen uns</h3>${servers?`<div class="tableScroll"><table class="statsTable receivePlanTable" data-receive-table="server"><thead><tr><th>Aufschläger</th><th>Aufschläge</th><th>Druck</th><th>Art mit Druck</th><th>Zone mit Druck</th></tr></thead><tbody>${servers}</tbody></table></div>`:"<p class=\"small\">Keine Gegner-Aufschläger mit Nummer oder Spieler erfasst.</p>"}
+ ${gaps?`<p class="small">Fehlende Angaben: ${gaps}.</p>`:""}`;
+}
+// Satzvergleich über alle erfassten Sätze (rally.set)
+function setComparisonReport(rallies){
+ const comparison=globalThis.EVV_SCOUTING?.setComparison?.(rallies);
+ if(!comparison)return "";
+ const title="Satzvergleich";
+ if(!comparison.sets.length)return `<h2>${title}</h2><p>Noch keine Ballwechsel mit Satznummer erfasst.</p>`;
+ const results=new Map([...st.sets.map(set=>[set.set,`${set.e}:${set.o}`]),[st.set,`${st.e}:${st.o}`]]);
+ const firstSet=unscoutedFirstSet();
+ const cell=value=>`${ratioText(value.count,value.total)}${sampleMark(value.total)}`;
+ const line=(label,row,score)=>`<tr><th scope="row">${label}</th><td>${score||"–"}</td><td>${cell(row.sideout)}</td><td>${cell(row.breakpoint)}</td><td>${cell(row.pressure)}</td><td>${cell(row.pressureAgainst)}</td><td>${row.errors.count}/${row.errors.total}</td><td>${row.errors.opponent}</td></tr>`;
+ const rows=comparison.sets.map(row=>line(`Satz ${row.set}`,row,results.get(row.set))).join("")+(comparison.sets.length>1?line("Alle Sätze",comparison.total,""):"");
+ const head=comparison.sets.map(row=>`<th>Satz ${row.set}<br><small>Sideout · Breakpoint</small></th>`).join("");
+ const rotations=[1,2,3,4,5,6].map(rotation=>`<tr><th scope="row">R${rotation}</th>${comparison.sets.map(row=>{
+  const r=row.rotations[rotation-1];
+  return `<td>${r.sideout.total?`${r.sideout.count}/${r.sideout.total}`:"–"} · ${r.breakpoint.total?`${r.breakpoint.count}/${r.breakpoint.total}`:"–"}</td>`;
+ }).join("")}</tr>`).join("");
+ const only=comparison.sets.length===1?`<p class="small">Bisher nur Satz ${comparison.sets[0].set} erfasst${firstSet?.status==="nur Ergebnis"?` · Satz 1 ${firstSet.e}:${firstSet.o} nur als Endstand`:""}. Der Vergleich füllt sich mit jedem weiteren Satz.</p>`:"";
+ return `<h2>${title}</h2><p class="small">Druck = Ass oder Annahme A0/A1 je bewertetem Aufschlag. Fehlerpunkte EVV = eigene Fehler (Aufschlag, Angriff, Annahme, Abwehr, Eigenfehler) je verlorenem Ballwechsel.</p>${only}
+ <div class="tableScroll"><table class="statsTable setComparisonTable" data-compare-table="sets"><thead><tr><th>Satz</th><th>Ergebnis</th><th>Sideout</th><th>Breakpoint</th><th>Druck unser Aufschlag</th><th>Druck gegen uns</th><th>Fehlerpunkte EVV</th><th>Gegnerfehler</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <h3>Je EVV-Rotation</h3><div class="tableScroll"><table class="statsTable setComparisonTable" data-compare-table="rotation"><thead><tr><th>EVV</th>${head}</tr></thead><tbody>${rotations}</tbody></table></div>`;
+}
+// Auszeit: drei Zeilen, die sofort helfen
+function timeoutQuickLines(opponentLeader){
+ const plan=servePlanFor(st.rallies)?.rotations?.[st.oppRot-1];
+ const rec=plan?.recommendation;
+ const serveLine=rec?`<b>Aufschlagziel jetzt</b> · Gegner R${st.oppRot}: ${esc(servePlanCombo(rec))} · Druck ${rec.pressure}/${rec.rated}${sampleMark(rec.rated)}`:
+  `<b>Aufschlagziel jetzt</b> · Gegner R${st.oppRot}: ${plan?.attempts?`${plan.attempts} Aufschläge, noch kein Muster`:"noch keine Daten"}`;
+ const receive=receivePlanFor(st.rallies);
+ const weak=receive?.weakest;
+ const receiveLine=weak?`<b>Schwächste K1-Rotation</b> · EVV-R${weak.rotation}${weak.rotation===st.rot?" (jetzt)":""}: Sideout ${weak.won}/${weak.total}${weak.good.total?` · nach A3/A2 ${weak.good.won}/${weak.good.total}`:""}${sampleMark(weak.total)}`:
+  `<b>Schwächste K1-Rotation</b> · noch keine K1-Ballwechsel`;
+ const leaderLine=opponentLeader?`<b>Gegner-Topangreifer</b> · #${esc(opponentLeader.number)}${opponentLeader.position?` · P${opponentLeader.position}`:""}: ${opponentLeader.points}/${opponentLeader.attempts} Punkte${opponentLeader.route?` · meist ${esc(opponentLeader.route.name)} ${opponentLeader.route.points}/${opponentLeader.route.attempts}`:""}${opponentLeader.tied>1?" · Gleichstand":""}${sampleMark(opponentLeader.attempts)}`:
+  `<b>Gegner-Topangreifer</b> · noch keine zugeordneten Angriffspunkte`;
+ const landing=globalThis.EVV_SCOUTING?.killZones?.(st.marks,{set:st.set});
+ const zone=landing?.zones[0];
+ const landingText=zone&&zone.count>=2?` · Punkte landen meist in Zone ${zone.zone} (${ZONE_NAMES[zone.zone]}) ${zone.count}/${landing.total}`:"";
+ return `<section id="timeoutQuick" class="timeoutQuick" aria-label="Sofort-Hinweise · laufender Satz ${st.set}"><p data-quick="serve">${serveLine}</p><p data-quick="receive">${receiveLine}</p><p data-quick="attack">${leaderLine}${landingText}</p><p class="small">Laufender Satz ${st.set} · ·n = kleine Stichprobe unter ${smallSampleLimit()}</p></section>`;
 }
 function serveReport(rallies){
  const groups=new Map();
@@ -3041,11 +3149,13 @@ function stats(){
  const receptions=globalThis.EVV_SCOUTING?.receptionAttempts?.(rr)||[];
  const training=trainingSummaryFor(scope);
  const coverage=scope.set===null?matchCoverage(unscoutedFirstSet(),"analysisCoverage"):"";
- $("flow").innerHTML=`<div class="analysisLinks" aria-label="Analysebereiche"><a href="#trainingReport">Training</a><a href="#playerReport">EVV</a><a href="#opponentAttackReport">Gegnerangriff</a><a href="#serveReport">Aufschlag</a><a href="#receptionReport">Annahme</a><a href="#blockReport">Block</a><a href="#scoutingAnalysis">Zuspiel / K3</a></div>
+ $("flow").innerHTML=`<div class="analysisLinks" aria-label="Analysebereiche"><a href="#trainingReport">Training</a><a href="#playerReport">EVV</a><a href="#opponentAttackReport">Gegnerangriff</a><a href="#receivePlanReport">Unsere Annahme</a><a href="#setComparison">Satzvergleich</a><a href="#serveReport">Aufschlag</a><a href="#receptionReport">Annahme</a><a href="#blockReport">Block</a><a href="#scoutingAnalysis">Zuspiel / K3</a></div>
  ${scopeHeading(scope,"analysisScope")}${coverage}<div class="analysisTools"><label class="analysisDate">Spieldatum<input id="analysisMatchDate" type="date" value="${esc(scope.date)}"></label><button id="analysisImport" type="button">Spielstand importieren</button></div>
  ${renderTrainingReport(scope,training)}
+ <section id="receivePlanReport">${receivePlanReport(rr,{title:`Unsere Annahme · K1 je Rotation · ${esc(scope.label)}`,marks:scope.marks})}</section>
+ <section id="setComparison">${setComparisonReport(allRallies())}</section>
  <section id="playerReport">${fullStatsFrom(rr,label)}</section><section id="opponentAttackReport"><label class="analysisDate"><input id="observedOpponentFormation" type="checkbox"> Nur mit beobachteter Formation</label><div id="opponentAttackData">${opponentAttackReport(rr)}</div></section>
- <section id="servePlanReport">${servePlanReport(rr)}</section><section id="serveReport">${serveReport(rr)}</section><section id="blockReport">${scopeHeading(scope,"blockReportScope")}${blockReport(rr)}</section>
+ <section id="servePlanReport">${servePlanReport(rr,{scopeLabel:scope.label})}</section><section id="serveReport">${serveReport(rr)}</section><section id="blockReport">${scopeHeading(scope,"blockReportScope")}${blockReport(rr)}</section>
  <section id="receptionReport"><h2>Annahme nach Spieler, Rotation und Regelplatz</h2>${receptionControls(receptions)}<div id="receptionData">${receptionReport(receptions)}</div></section>
  <section id="lossAnalysis"><h2>Wo verlieren wir Punkte?</h2>${unforcedReport(rr)}${lossReport(rr)}</section>
  <section id="scoutingAnalysis" aria-label="Zuspiel und Dankeball"></section>`+trendPanel(rr)+opponentTrend(rr)+opponentPlayerStats(rr)+`
@@ -3762,10 +3872,13 @@ function printReport(){
  if(firstSet?.status==="nur Ergebnis")sets.unshift(firstSet);
  const coverage=firstSet?.status==="nicht erfasst"?matchCoverage(firstSet,"printCoverage"):"";
  const html=`<!doctype html><html lang="de"><meta charset="utf-8"><title>EVV Spielbericht</title>
- <style>body{font:14px Arial;margin:25px;color:#182238}h1{border-bottom:3px solid #e87929;padding-bottom:12px}table{border-collapse:collapse;width:100%;margin:14px 0 25px}th,td{border:1px solid #cad1dc;padding:7px;text-align:left}th{background:#eaf0f6}.note{color:#5a6575}.trainingReport li{margin-block:.45rem}.trainingReport li p{margin:.16rem 0} @media print{button{display:none}h2,h3{break-after:avoid}.trainingReport li{break-inside:avoid}}</style>
+ <style>body{font:14px Arial;margin:25px;color:#182238}h1{border-bottom:3px solid #e87929;padding-bottom:12px}table{border-collapse:collapse;width:100%;margin:14px 0 25px}th,td{border:1px solid #cad1dc;padding:7px;text-align:left}th{background:#eaf0f6}.note{color:#5a6575}.trainingReport li{margin-block:.45rem}.trainingReport li p{margin:.16rem 0}.statCards{display:flex;gap:10px;flex-wrap:wrap}.statCard{border:1px solid #cad1dc;padding:8px 12px;display:grid}.statCard b{font-size:20px}.receivePlanNotes li{margin-block:.3rem}small.smallSample{color:#a4570f;font-weight:700} @media print{button{display:none}h2,h3{break-after:avoid}.trainingReport li{break-inside:avoid}}</style>
  <h1>EVV QuickScout · Spielbericht</h1>${scopeHeading(scope,"printScope")}<p>Version ${APP_VERSION} · Bericht erstellt ${new Date().toLocaleString("de-DE")}</p>
  <h2>Sätze des Spiels</h2>${coverage}<table id="printSetResults"><tr><th>Satz</th><th>EVV</th><th>${esc(opponent.name)}</th><th>Status</th></tr>${sets.map(x=>`<tr><td>${x.set}</td><td>${x.e}</td><td>${x.o}</td><td>${x.status}</td></tr>`).join("")}</table>
- ${renderTrainingReport(scope,trainingSummaryFor(scope),true)}${matchplan}<h2>Wo verlieren wir Punkte?</h2>${unforcedReport(rr)}${lossReport(rr)}${scoutingOverview(rr)}
+ ${renderTrainingReport(scope,trainingSummaryFor(scope),true)}${matchplan}
+ <section id="printServePlan">${servePlanReport(rr,{scopeLabel:scope.label})}</section>
+ <section id="printReceivePlan">${receivePlanReport(rr,{title:`Unsere Annahme · K1 je Rotation · ${esc(scope.label)}`,print:true,marks:scope.marks})}</section>
+ <section id="printSetComparison">${setComparisonReport(allRallies())}</section><h2>Wo verlieren wir Punkte?</h2>${unforcedReport(rr)}${lossReport(rr)}${scoutingOverview(rr)}
  <h2>K1/K2 je EVV-App-Rotation</h2><p>${rotationPositionHelp}</p><table><tr><th>EVV-App-Rotation</th><th>Regelposition Zuspieler (Ballwechsel)</th><th>K1 n</th><th>K1 %</th><th>K2 n</th><th>K2 %</th></tr>${r.map(x=>`<tr><td>R${x.rot}</td><td>${rotationSetterPositions(rr,x.rot)}</td><td>${x.k1}</td><td>${x.k1?x.k1p+"%":"–"}</td><td>${x.k2}</td><td>${x.k2?x.k2p+"%":"–"}</td></tr>`).join("")}</table>
  <section id="printBlockReport">${scopeHeading(scope,"printBlockScope")}${blockReport(rr)}</section>${opponentAttackReport(rr)}${serveReport(rr)}
  <section id="printReceptionReport"><h2>Annahme nach Spieler, Rotation und Regelplatz</h2>${receptionReport(globalThis.EVV_SCOUTING?.receptionAttempts?.(rr)||[])}</section>
