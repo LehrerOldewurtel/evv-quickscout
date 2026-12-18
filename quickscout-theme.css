@@ -499,6 +499,8 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
 }
 
 #setup.guided-opening .startButtons { display: none; }
+body:has(#setup.guided-opening:not(.hidden)) .appHeader :is(.statusline, .lineups, .compactLineups),
+#setup.guided-opening #setupVersion { display: none; }
 #setup.guided-opening .opening-guide, #ssPriorFields:not([hidden]) {
   margin-block: .65rem;
   padding: .65rem .8rem;

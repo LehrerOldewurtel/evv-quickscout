@@ -101,6 +101,7 @@ test('Schmidt-Direktlink beginnt in Satz 2 und lässt gespeichertes Aachen im Ba
   assert.equal(await page.locator('#startRotation').inputValue(), 'R2');
   assert.equal(await page.locator('#ssServeChoice').inputValue(), '');
   assert.equal(await page.locator('#ssStart').isEnabled(), false);
+  assert.equal(await page.locator('.appHeader .statusline').isVisible(), false);
   assert.equal(await page.locator('#ssServePreview .set-lineup-marker:visible').count(), 12);
   assert.equal(await page.locator('#ssPriorEvv').inputValue(), '');
   assert.equal(await page.locator('#ssPriorOpp').inputValue(), '');
@@ -154,6 +155,7 @@ test('Schmidt-Direktlink beginnt in Satz 2 und lässt gespeichertes Aachen im Ba
   assert.deepEqual(opening.sets, []);
   assert.deepEqual(opening.rallies, []);
   assert.deepEqual(opening.setStart.lineup, evv);
+  assert.equal(await page.locator('.appHeader .statusline').isVisible(), true);
   assert.match(await page.locator('#serverText').innerText(), /TUS Schmidt.*#8/);
   assert.match(await page.locator('#setterPosition').innerText(), /P2.*Läufer II/);
   await secondTab.locator('#ssServeChoice').selectOption('EVV');
