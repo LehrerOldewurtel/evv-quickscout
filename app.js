@@ -1591,6 +1591,9 @@ function renderLiveContext(){
  const live=st.started&&view==="live"&&tab==="rally"&&!st.setEnded&&!st.matchEnded;
  $("workspaceMain").classList.toggle("liveWorkspace",live);
  document.body?.classList?.toggle("focusMode",focusMode&&live);
+ // Schlanke Kopfzeile auch während eines laufenden Rallye-Schritts im Gegner-Tab (z. B. Gegner-Annahme nach EVV-Aufschlag).
+ const rallyStep=st.started&&view==="live"&&!st.setEnded&&!st.matchEnded&&(tab==="rally"||(tab==="opponent"&&!!draft.step));
+ document.body?.classList?.toggle("focusHeader",focusMode&&rallyStep);
  opponentSix.hidden=!live;
  if(live){
   const slots=[4,3,2,5,6,1].map(position=>{
@@ -1829,7 +1832,7 @@ function setServeObservation(changes){
  const next={kind:saved.kind||"",zone:saved.zone||0,...changes};
  serveObservation=next.kind||next.zone?{rallies:st.rallies,index:st.rallies.length,side:serve.side,server:serve.playerId||serve.player,kind:next.kind,zone:next.zone,prefilled:changes.prefilled??false}:null;
 }
-function serveDetailsInline(){
+function serveDetailsInline({zoneLabel="Aufschlagziel",kindLabel="Aufschlagart"}={}){
  const saved=pendingServeObservation()||{};
  const zones=Array.from({length:9},(_,index)=>{
   const zone=index+1;
@@ -1837,8 +1840,8 @@ function serveDetailsInline(){
  }).join("");
  const kinds=Object.entries(SERVE_KINDS).filter(([key])=>key!=="other")
   .map(([key,label])=>`<button type="button" data-act="sk|${key}" aria-pressed="${saved.kind===key}">${label.replace("Sprung mit Topspin","Topspin")}</button>`).join("");
- return `<div class="serveInline"><div><div class="serveInlineLabel">Aufschlagziel <small>(optional)</small></div><div class="serveZoneGrid" aria-label="Aufschlagziel, Netz oben"><span class="serveZoneNet">Netz</span>${zones}</div></div>
-  <div><div class="serveInlineLabel">Aufschlagart${saved.prefilled?' <small>vorbelegt</small>':""}</div><div class="serveKindRow">${kinds}</div></div></div>`;
+ return `<div class="serveInline"><div><div class="serveInlineLabel">${zoneLabel} <small>(optional)</small></div><div class="serveZoneGrid" aria-label="Aufschlagziel, Netz oben"><span class="serveZoneNet">Netz</span>${zones}</div></div>
+  <div><div class="serveInlineLabel">${kindLabel}${saved.prefilled?' <small>vorbelegt</small>':""}</div><div class="serveKindRow">${kinds}</div></div></div>`;
 }
 function opponentReceptionRows(){
  const liberos=[1,2,3,4,5,6].map(opponentAt).filter(p=>p.libero||p.role==="L").map(p=>"#"+p.number);
@@ -1903,6 +1906,21 @@ function action(s){
   const picked=draft.step==="evvReceptionGrade"&&draft.receiver===a[1]&&view==="live";
   if(st.serving||(!picked&&!canRecordBetweenRallies())||!receivers().includes(a[1])||!["A3","A2","A1","A0"].includes(a[2]))return;
  }
+ if(a[0]==="sz"||a[0]==="sk"){
+  // Aufschlagziel und -art sind Beobachtungen zum laufenden Aufschlag, kein eigener Rallye-Schritt.
+  const k1=!st.serving&&view==="live"&&(draft.step==="evvReceptionGrade"||canRecordBetweenRallies());
+  if(draft.step!=="oppReception"&&!k1)return;
+  const saved=pendingServeObservation()||{};
+  if(a[0]==="sz"){
+   const zone=Number(a[1]);
+   if(!(zone>=1&&zone<=9))return;
+   setServeObservation({zone:saved.zone===zone?0:zone,prefilled:saved.prefilled});
+  }else{
+   if(!SERVE_KINDS[a[1]])return;
+   setServeObservation({kind:saved.kind===a[1]&&!saved.prefilled?"":a[1],prefilled:false});
+  }
+  return render();
+ }
  if(!["quick"].includes(a[0]))pushDraft();
  if(a[0]==="rec"){
    draft={step:"evvBall2",phase:"K1",receiver:a[1],reception:a[2],chain:[receptionContact("EVV",a[1],a[2])]};if(a[2]==="A0")return commit("Gegner",Object.assign({},draft,{event:"Reception",result:"DIRECT_ERROR"}));render()
@@ -1953,13 +1971,6 @@ function action(s){
    if(result==="ERROR")return commit("Gegner",data);
    if(!pendingServeObservation()){const kind=lastServeKind();if(kind)setServeObservation({kind,prefilled:true})}
    draft={...data,step:"oppReception"};tab="opponent";render();
- }
- else if(a[0]==="sz"||a[0]==="sk"){
-   if(draft.step!=="oppReception")return;
-   const saved=pendingServeObservation()||{};
-   if(a[0]==="sz"){const zone=Number(a[1]);setServeObservation({zone:saved.zone===zone?0:zone,prefilled:saved.prefilled})}
-   else setServeObservation({kind:saved.kind===a[1]&&!saved.prefilled?"":a[1],prefilled:false});
-   render();
  }
  else if(a[0]==="orp"){
    const position=Number(a[1]);
@@ -2030,6 +2041,17 @@ function action(s){
   draft.step=evv?"evvBall2":"oppBall2";render()
  }
 }
+// Kontextzeile im K1-Schritt: EVV-Rotation und aktueller Gegner-Aufschläger (P1).
+function k1Context(){
+ const server=opponentAt(1);
+ const role=server.role&&server.role!=="?"?` · ${esc(server.role)}`:"";
+ const number=server.number?`#${esc(server.number)}`:"Nr. offen";
+ return `<p class="liveStepMeta"><span class="liveStepChip">EVV R${st.rot}</span><span class="liveStepChip opponentChip">Aufschlag ${esc(opponent.name)} · ${number}${role}</span></p>`;
+}
+// Optionale Erfassung von Zielzone und Art des Gegner-Aufschlags; wird mit der Rallye am Gegner-Aufschlag gespeichert.
+function opponentServeDetails(){
+ return `<section class="opponentServeDetails" aria-label="Gegner-Aufschlag scouten">${serveDetailsInline({zoneLabel:"Gegner-Aufschlag · Ziel",kindLabel:"Gegner-Aufschlag · Art"})}</section>`;
+}
 function rally(){
  if(!st.started)return $("flow").innerHTML="<h2>Bereit</h2><p>Spiel einrichten und starten.</p>";
  if(view!=="live")return historical();
@@ -2037,7 +2059,8 @@ function rally(){
  if(st.setEnded){$("flow").innerHTML=`<div class="banner">SATZ ${st.set} BEENDET · ${st.e}:${st.o}</div>${summary(st.rallies)}<button id="prep" class="primary">Nächsten Satz vorbereiten</button>`;$("prep").onclick=prepareNextSet;return}
  if(draft.step==="evvReceptionGrade"){
   $("flow").innerHTML=flowHead(`${esc(nm(draft.receiver))} · Annahmequalität`)+
-   `<div class="grid4 receptionGrades">${["A3","A2","A1","A0"].map(grade=>B(grade,`rec|${draft.receiver}|${grade}`,grade==="A3"?"good":grade==="A0"?"bad":"")).join("")}</div>${receptionZoneButton("EVV",draft.receiver)}`;
+   `<div class="grid4 receptionGrades">${["A3","A2","A1","A0"].map(grade=>B(grade,`rec|${draft.receiver}|${grade}`,grade==="A3"?"good":grade==="A0"?"bad":"")).join("")}</div>${receptionZoneButton("EVV",draft.receiver)}`+
+   (st.serving?"":opponentServeDetails());
   bindActs();return;
  }
  if(draft.step==="evvBlockChoice"){
@@ -2083,9 +2106,14 @@ function rally(){
  const rallyTools=`<details id="liveOptions" class="scoutExtras"><summary>Aufschlagdetails und Libero</summary><div class="grid3 rallyTools">${liberoButton}${B("Gegner-Libero","opponentLibero")}${serveButton}</div></details>`;
  const quickPoints=`<div class="grid2 quickPoints">${B("Quick EVV","quick|EVV")}${B("Quick Gegner","quick|Gegner")}</div>`;
  if(!st.serving){
-  const rows=receivers().map(id=>`<div class="row">${B(`${esc(nm(id))} #${esc(jersey(id))} · P${courtPos(id)}`,`pickReception|${id}`,"reception-player")}</div>`).join("");
-  $("flow").innerHTML=`<div class="sectionTitle"><h2>K1 · Annahme</h2>${B("Annahme anpassen","receptionPlanner")}</div><div class="receptionGrid">${rows}</div>
-  <div class="grid3">${B("Gegner-Ass","opponentServeAce","bad")}${B("Gegner · Aus","opponentServeError|OUT","good")}${B("Gegner · Netz","opponentServeError|NET","good")}</div>${quickPoints}${rallyTools}`;
+  // K1: Überschrift mit EVV-Rotation und Gegner-Aufschläger, fünf große Annahme-Buttons, darunter Gegner-Ass/Aus/Netz.
+  const rows=receivers().map(id=>{
+   const role=roleOf(id),number=jersey(id);
+   const label=`<strong class="receiverName">${esc(nm(id))}</strong> <span class="receiverMeta">${number&&number!=="?"?"#"+esc(number)+" · ":""}P${courtPos(id)}${role?" · "+esc(role):""}</span>`;
+   return `<div class="row">${B(label,`pickReception|${id}`,"reception-player")}</div>`;
+  }).join("");
+  $("flow").innerHTML=`<div class="sectionTitle liveStepHead"><div class="liveStepTitle"><h2>K1 · Annahme</h2>${k1Context()}</div>${B("Annahme anpassen","receptionPlanner","liveStepTool")}</div><div class="receptionGrid k1Receivers">${rows}</div>
+  <div class="grid3 opponentServeOutcome">${B("Gegner-Ass","opponentServeAce","bad")}${B("Gegner · Aus","opponentServeError|OUT","good")}${B("Gegner · Netz","opponentServeError|NET","good")}</div>${opponentServeDetails()}${quickPoints}${rallyTools}`;
  } else {
   $("flow").innerHTML=`<h2>K2 · Aufschlag · ${esc(currentServer())}</h2>${servePlanHint(st.oppRot)}<div class="grid4">${B("Im Spiel","serve|IN","blue")}${B("Ass","serve|ACE","good")}${B("Aus","serve|OUT","bad")}${B("Netz","serve|NET","bad")}</div>${quickPoints}${rallyTools}`;
  }

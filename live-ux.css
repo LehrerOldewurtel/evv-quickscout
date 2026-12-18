@@ -1,0 +1,96 @@
+/* dev.11 · Live-Bedienung: klarer K1-Schritt, schlanke Kopfzeile im Fokus-Modus, Hochformat und Trefferflächen.
+   Ergänzt quickscout-theme.css, ohne es zu verändern. */
+
+/* ---------- Trefferflächen im Live-Schritt: mindestens 48 px ---------- */
+.liveWorkspace #flow :is(button, summary),
+#flow:has(.oppReceptionRows) button,
+.serveInline button {
+  min-height: 48px;
+}
+.liveWorkspace .scoutExtras summary { min-height: 48px; }
+/* Undo, Auszeit, Wechsel und Mehr beim Scouten ebenfalls mit 48 px. */
+body.focusMode .gameDock .bottom > button { min-height: 48px; }
+
+/* ---------- Kopf des Live-Schritts (K1) ---------- */
+.liveStepHead { gap: .6rem; align-items: flex-start; margin-bottom: .25rem; text-align: left; }
+.liveStepTitle { display: grid; gap: .3rem; min-width: 0; }
+.liveStepTitle h2 { margin: 0; }
+.liveStepMeta { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; }
+.liveStepChip {
+  padding: .2rem .6rem;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: rgb(157 202 255 / .12);
+  color: #d3ebff;
+  font-size: .85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.liveStepChip.opponentChip { background: rgb(255 189 148 / .14); border-color: rgb(255 189 148 / .45); color: #ffe4c5; }
+.liveStepTool { flex: none; font-size: .85rem; color: var(--subtle); }
+
+/* ---------- Fünf große Annahme-Buttons ---------- */
+.k1Receivers.receptionGrid:has([data-act^="pickReception|"]) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.6rem), 1fr));
+  gap: .5rem;
+}
+/* Inline-Blöcke statt Grid: der Buttontext bleibt eine Zeile („Michael #16 · P2 · AA1“), die Darstellung zweizeilig. */
+#flow .k1Receivers .reception-player {
+  min-height: 72px;
+  padding: .4rem .35rem;
+  line-height: 1.2;
+}
+.k1Receivers .receiverName { display: inline-block; width: 100%; font-size: 1.1rem; overflow-wrap: anywhere; }
+.k1Receivers .receiverMeta { display: inline-block; margin-top: .15rem; color: var(--subtle); font-size: .82rem; font-weight: 650; white-space: nowrap; }
+.opponentServeOutcome { margin-block: .5rem; }
+.opponentServeOutcome button { min-height: 52px; }
+
+/* ---------- Gegner-Aufschlag (optional) im K1-Schritt ---------- */
+.opponentServeDetails {
+  margin-block: .5rem .25rem;
+  padding: .55rem .65rem .2rem;
+  border: 1px dashed var(--hairline);
+  border-radius: .85rem;
+}
+.opponentServeDetails .serveInline { margin: 0 0 .35rem; }
+.serveZoneGrid button, .serveKindRow button { min-height: 48px; }
+
+/* ---------- Gegner-Annahme nach EVV-Aufschlag ---------- */
+.oppReceptionRows .row button { min-height: 48px; }
+.oppReceptionRows .row > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Fokus-Modus: schlanke Kopfzeile ---------- */
+/* Spielstand, Satz und EVV-Rotation stehen in der Spielstandzeile, der Aufschlag bleibt als einziger Status-Chip. */
+body.focusHeader .appHeader .statusline :is(#phase, #serverText, #setterPosition),
+body.focusHeader .appHeader .build { display: none; }
+body.focusHeader .appHeader #serveText { background: rgb(255 189 148 / .16); color: #ffe4c5; }
+body.focusHeader .appHeader:not(.lineupsExpanded) .compactLineups { display: none; }
+body:not(.focusHeader) #lineupsMore { display: none; }
+@media (min-width: 650px) {
+  /* Status-Chip rückt in die freie rechte Spalte: die Kopfzeile wird einzeilig. */
+  body.focusHeader .appHeader:not(.lineupsExpanded) .statusline {
+    grid-area: 1 / 3;
+    justify-self: end;
+    align-self: center;
+  }
+  body.focusHeader .appHeader .statusline span { padding: 5px 10px; font-size: .8rem; }
+}
+
+/* ---------- Hochformat (z. B. 768×1024, 820×1180) im Fokus-Modus ---------- */
+@media (min-width: 650px) and (orientation: portrait) {
+  body.focusMode .liveWorkspace { grid-template-columns: minmax(0, 1fr); }
+  /* Gegnersechs als flache Leiste unter dem Live-Schritt: Kopf links, Feld rechts. */
+  body.focusMode #liveOpponentSix {
+    display: grid;
+    grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+    column-gap: .8rem;
+    align-items: start;
+    padding: .55rem .7rem;
+  }
+  body.focusMode #liveOpponentSix[hidden] { display: none; }
+  body.focusMode #liveOpponentSix > :not(.liveOpponentNet, .liveOpponentCourt) { grid-column: 1; }
+  body.focusMode #liveOpponentSix .liveOpponentNet { grid-column: 2; grid-row: 1; align-self: end; }
+  body.focusMode #liveOpponentSix .liveOpponentCourt { grid-column: 2; grid-row: 2 / span 3; }
+  body.focusMode #liveOpponentSix .liveOpponentHeading { margin: 0 0 .25rem; }
+  body.focusMode #flow .k1Receivers.receptionGrid:has([data-act^="pickReception|"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
