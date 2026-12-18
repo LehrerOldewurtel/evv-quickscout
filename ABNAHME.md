@@ -1,6 +1,16 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
-## Aktueller iPad-Kandidat dev.8
+## iPad-Version dev.9.3
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Schmidt in Satz 2 | Der leere Spielstand zeigt beide Sechsen vor der Aufschlagwahl. R2 ist änderbar. 24:26 wird auf Bestätigung als Satz-1-Endergebnis übernommen. Aufschlagfolge, Start bei 0:0, Sideout und Undo sind am gestarteten Satz prüfbar. [Hallenablauf im Browser](tests/schmidt-entry.browser.cjs) |
+| Spielauswahl und Entwurf | Ein gespeichertes Aachen-Spiel, ein ungestarteter Schmidt-Entwurf und der gestartete Schmidt-Satz lassen sich getrennt öffnen. Ein zweiter, veralteter Setup-Tab kann den aktiven Satz nicht ersetzen. [Browsertest](tests/schmidt-entry.browser.cjs) |
+| Analyse und Training | Erfasste Annahmen fließen mit Rotation und Regelplatz in K1 ein. Aufschlagfehler und bewertete Zielannahmen, Gegnerangriffe und Abwehrdaten sind nach Satz oder Match prüfbar. Ein nachgetragenes Satzresultat erzeugt keine Rallyes. [Scouting-Tests](tests/scouting-analysis.test.js) |
+| Startlink | Der Test installiert das veröffentlichte dev.9.1 und speichert ein synthetisches Spiel. Der neue Startlink lädt dev.9.3 beim ersten Aufruf und öffnet anschließend auch offline den richtigen Spielstand. [Update-Test](tests/launch-upgrade.browser.cjs) |
+| Hallentest auf physischem iPad | **NICHT GETESTET.** Der Browserlauf verwendet simulierte iPad-Viewports und Touch-Eingaben. [iPad- und Pi-Anleitung](docs/HALLENABLAUF_DEV9.md) |
+
+## Frühere Abnahme für dev.8
 
 App-Version `7.19.1-qs2-dev.8`, Produktstand `f184a33`. Der [Entwicklungs-PR](https://github.com/LehrerOldewurtel/evv-quickscout/pull/7) und das [iPad-Paket für den Raspberry Pi](https://github.com/LehrerOldewurtel/evv-quickscout/blob/fa5d40d/delivery/START-IPAD.md) enthalten dieselben App-Dateien.
 
