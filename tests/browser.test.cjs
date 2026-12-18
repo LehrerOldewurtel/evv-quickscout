@@ -9,12 +9,13 @@ const app = path.resolve(__dirname, '..');
 const engine = process.env.QUICKSCOUT_BROWSER || 'chromium';
 const evidence = process.env.QUICKSCOUT_SCREENSHOTS;
 const assets = new Map([
-  ['index.html', 'text/html'], ['spiel.html', 'text/html'], ['app.js', 'text/javascript'], ['compact.js', 'text/javascript'],
+  ['index.html', 'text/html'], ['spiel.html', 'text/html'], ['start.html', 'text/html'], ['app.js', 'text/javascript'], ['compact.js', 'text/javascript'],
   ['sw.js', 'text/javascript'], ['version.js', 'text/javascript'], ['styles.css', 'text/css'],
   ['manifest.webmanifest', 'application/manifest+json'],
   ['formationen.js', 'text/javascript'], ['court-board.js', 'text/javascript'],
   ['scouting-analysis.js', 'text/javascript'], ['matchplan.js', 'text/javascript'],
-  ['court-board.css', 'text/css'], ['matchplan.css', 'text/css'], ['quickscout-theme.css', 'text/css'],
+  ['court-board.css', 'text/css'], ['matchplan.css', 'text/css'], ['quickscout-theme.css', 'text/css'], ['live-ux.css', 'text/css'],
+  ['video-entry.js', 'text/javascript'], ['video-entry.css', 'text/css'],
 ]);
 let server;
 let browser;
@@ -52,7 +53,7 @@ async function open(t, touch = false) {
   await page.locator('#ssAutoLibero').uncheck();
   t.after(() => assert.deepEqual(errors, []));
   const activate = selector => touch ? page.locator(selector).tap() : page.locator(selector).click();
-  const menuActions = new Set(['#scoreFix','#nextSet','#newMatch','#voiceBtn','#exportData','#importData','#printReport']);
+  const menuActions = new Set(['#focusToggle','#scoreFix','#nextSet','#newMatch','#voiceBtn','#exportData','#importData','#printReport']);
   const liveOptions = new Set(['#rallyLibero','[data-act="liberoPlanner"]','[data-act="opponentLibero"]','[data-act="serveScout"]']);
   async function press(selector) {
     if (menuActions.has(selector) && !await page.locator('#extraActions').isVisible()) await activate('#moreActions');
@@ -485,6 +486,8 @@ for (const team of ['EVV', 'Gegner']) {
     const own = team === 'EVV';
     const pending = match => own ? match.liberoPendingReturn : match.opponentTeam.replacement?.pending;
     await page.locator('#oppLibero1').fill('91');
+    // Manueller Ablauf: Gegner-Libero-Automatik bewusst aus.
+    await page.locator('#ssOppAutoLibero').uncheck();
     await press(own ? '#startReceive' : '#startServe');
     if (own) {
       await press('[data-act="liberoPlanner"]');
@@ -1053,6 +1056,8 @@ test('Taktik: Vorlagen, Overlap-Schutz, Backup-Import und geschütztes Live-Feld
   await press('#importData');
   const chooser = await fileChooser;
   await chooser.setFiles({ name: 'quickscout-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  // Das Taktikfeld liegt im Fokus-Modus nicht in der Live-Ansicht.
+  await press('#focusToggle');
   await page.locator('#liveCourtPanel summary').waitFor();
   await page.locator('#liveCourtPanel summary').click();
   const liveArrows = page.locator('#liveCourt svg .evv-arrow');

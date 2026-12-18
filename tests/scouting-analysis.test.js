@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats } = require('../scouting-analysis.js');
+const { summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary } = require('../scouting-analysis.js');
+const { lossGroups, unforcedErrors } = require('../matchplan.js');
 
 const evv = (type, fields = {}) => ({ side: 'EVV', type, ...fields });
 const opponent = (type, fields = {}) => ({ side: 'Gegner', type, ...fields });
@@ -140,6 +141,62 @@ test('Annahme nutzt aufgezeichnete Identität, Platz und Rotation, lässt Altang
     ['Gegner', null, '#12', null, null, null, null, 'A1', true, undefined],
     ['EVV', 'dirk', 'dirk', null, null, null, null, 'A1', null, undefined],
   ]);
+});
+
+test('Training verwendet Satzfilter und ehrliche Nenner bei kleiner und historischer Stichprobe', () => {
+  const rallies = [
+    { ...entry([reception('A1'), attack('IV', 'ERROR')], 'Gegner'), set: 1, rotation: 2, evvSetterPosition: 4 },
+    { ...entry([], 'Gegner'), event: 'Quick', set: 1, rotation: 2 },
+    { ...entry([
+      evv('Serve', { player: 'johann', result: 'IN', serveTargetZone: 5 }),
+      opponent('Reception', { playerId: 'opp-4', player: '#12', quality: 'A0' }),
+    ], 'EVV', true), set: 1 },
+    { ...entry([evv('Serve', { player: 'johann', result: 'ERROR', serveError: 'OUT' })], 'Gegner', true), set: 1, unforcedErrorSide: 'EVV' },
+    { ...entry([
+      opponent('Attack', { route: 'IV', setTarget: 'III', result: 'BLOCK_TOUCH' }),
+      evv('Block', { player: 'arthur', result: 'TOUCH' }), evv('Defense', { quality: 'D0' }),
+      opponent('Attack', { route: 'IV', setTarget: 'II', result: 'BLOCK' }), evv('Block', { player: 'arthur', result: 'BLOCK' }),
+    ], 'EVV', true), set: 1 },
+    { ...entry([], 'Gegner'), event: 'OpponentAttack', result: 'KILL', set: 1 },
+    { ...entry([reception('A3')], 'EVV'), set: 2, rotation: 2, evvSetterPosition: 4 },
+  ];
+  const review = trainingSummary(rallies, { set: 1, minSample: 3, lossGroups, unforcedErrors });
+  assert.deepEqual(review.k1.weak, { count: 1, total: 1, losses: 1, withOutcome: 1, smallSample: true, outcomeSmallSample: true });
+  assert.deepEqual(review.k1.groups.map(({ rotation, position, lossReasons }) => [rotation, position, lossReasons]), [
+    [2, 4, [{ label: 'EVV-Angriffsfehler', count: 1 }]],
+    [2, null, [{ label: 'Abschluss offen', count: 1 }]],
+    [null, null, [{ label: 'Gegner-Angriffspunkt', count: 1 }]],
+  ]);
+  assert.deepEqual([review.k1.total, review.k1.unrated, review.serve.attempts, review.serve.out, review.serve.unknownReceiver], [3, 2, 2, 1, 1]);
+  assert.deepEqual(review.serve.targets, [{ playerId: 'opp-4', player: '#12', total: 1, rated: 1, weak: 1, smallSample: true, ratedSmallSample: true }]);
+  assert.equal(review.serve.unforced.EVV.count, 1);
+  assert.deepEqual(review.opponent.routes, [
+    { route: 'IV', total: 2, points: 0, errors: 0, blocked: 1, efficiency: -0.5,
+      blocks: { points: 1, touches: 1, tooled: 0 }, defenses: { rated: 1, playable: 0, smallSample: true }, smallSample: true,
+      observations: [], leader: null },
+    { route: 'Unbekannt', total: 1, points: 1, errors: 0, blocked: 0, efficiency: 1,
+      blocks: { points: 0, touches: 0, tooled: 0 }, defenses: { rated: 0, playable: 0, smallSample: false }, smallSample: true,
+      observations: [], leader: null },
+  ]);
+  assert.equal(review.opponent.blocks.own[0].playable, 0);
+  const match = trainingSummary(rallies, { minSample: 3, lossGroups, unforcedErrors });
+  assert.deepEqual([match.k1.total, match.k1.wins, match.k1.weak.total], [4, 1, 2]);
+  assert.equal(trainingSummary(rallies, { set: 3 }).serve.smallSample, false);
+});
+
+test('Training verbindet dokumentierten Angriffsort, Landepunkt und Punktgleichstand innerhalb des Satzes', () => {
+  const attack = (route, player, targetZone, result, set) => ({
+    ...entry([opponent('Attack', { route, setTarget: 'II', player, targetZone, result })], 'Gegner'), set,
+  });
+  const rallies = [
+    attack('IV', '#12', 7, 'KILL', 2), attack('IV', 12, 0, 'ERROR', 2), attack('IV', '#19', 6, 'KILL', 2),
+    attack('III', '#12', 2, 'KILL', 2), attack('IV', '#12', 8, 'KILL', 3),
+  ];
+  const [outside, middle] = trainingSummary(rallies, { set: 2 }).opponent.routes;
+  assert.deepEqual(outside.observations, [{ zone: 7, playerId: null, set: 2 }, { zone: 6, playerId: null, set: 2 }]);
+  assert.deepEqual(outside.leader, { playerId: null, player: '#12', points: 1, total: 2, tied: 2 });
+  assert.deepEqual(middle.observations, [{ zone: 2, playerId: null, set: 2 }]);
+  assert.equal(trainingSummary(rallies).opponent.routes[0].observations.at(-1).zone, 8);
 });
 
 test('Gegnerhinweis nutzt aktuelle Spieler-IDs und weist Punktgleichstand aus', () => {

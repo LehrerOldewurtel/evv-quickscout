@@ -1,17 +1,69 @@
+/* ==========================================================================
+   dev.11 · Design-System für die Halle
+   Tokens zuerst: Abstände, Radien, Schrift, Flächen, Text, Akzent und die
+   semantische Qualitätsskala (A3/D3 grün → A2/D2 → A1/D1 orange → A0/D0 rot).
+   Alle Textfarben erreichen auf ihren Flächen mindestens WCAG AA (4,5:1).
+   ========================================================================== */
 :root {
   color-scheme: dark;
-  --page: #101827;
+
+  /* Abstände (4/8/12/16/24) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  /* Radien */
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --radius-pill: 999px;
+
+  /* Schriftgrößen */
+  --fs-xs: .75rem;   /* 12 px · Tabellenköpfe, Hinweise */
+  --fs-s: .875rem;   /* 14 px · Labels, Nebeninfos */
+  --fs-m: 1rem;      /* 16 px · Fließtext, Buttons */
+  --fs-l: 1.25rem;   /* 20 px · Schritt-Überschrift */
+  --fs-xl: 1.75rem;  /* 28 px · Kennzahlen */
+
+  /* Flächen: ruhig, wenig Transparenz, damit Blendung in der Halle nicht stört */
+  --page: #0f1724;
+  --surface-1: #172234;          /* zurückgenommene Karten */
+  --surface-2: #1d2b41;          /* aktueller Schritt #flow */
+  --surface-3: #263752;          /* Buttons und Eingaben */
+  --surface-3-hover: #31466a;
+  --surface-raised: #25334b;     /* Modale, Popover */
+  --border-subtle: rgb(176 202 241 / .14);
+  --border-strong: #4d6182;
+
+  /* Text (Kontrast auf --surface-2: text 13,2:1 · subtle 8,9:1 · faint 6,1:1; auf --surface-3 faint 5,1:1) */
   --text: #f2f6ff;
-  --subtle: #c1cde0;
-  --muted: #c1cde0;
-  --panel: #25334b;
-  --surface: rgba(32, 46, 67, .82);
-  --glass: rgba(24, 36, 55, .88);
-  --control: rgba(115, 145, 190, .14);
-  --edge: #566984;
-  --hairline: rgba(176, 202, 241, .25);
-  --line: #566984;
+  --text-subtle: #c1cde0;
+  --text-faint: #9aabc4;
+
+  /* Akzent */
   --accent: #9dcaff;
+  --accent-strong: #3a6fae;
+  --accent-ink: #0d2440;
+  --focus-ring: #ffd27a;
+
+  /* Qualitätsskala: Fläche · Rand · Text (Text auf Fläche 7,4–9,0:1) */
+  --q3-bg: #1b5a3e; --q3-edge: #3fb37a; --q3-text: #dcfbe9;
+  --q2-bg: #3f5420; --q2-edge: #9cc24a; --q2-text: #f0fad6;
+  --q1-bg: #6a4115; --q1-edge: #f0973a; --q1-text: #ffead2;
+  --q0-bg: #6e2229; --q0-edge: #f0626a; --q0-text: #ffe3e5;
+
+  /* Altnamen bleiben als Aliase erhalten (styles.css, matchplan.css, court-board.css) */
+  --subtle: var(--text-subtle);
+  --muted: var(--text-subtle);
+  --panel: var(--surface-raised);
+  --surface: var(--surface-1);
+  --glass: rgb(18 28 44 / .94);
+  --control: var(--surface-3);
+  --edge: var(--border-strong);
+  --hairline: var(--border-subtle);
+  --line: var(--border-strong);
 }
 
 html, body { background: var(--page); color: var(--text); }
@@ -19,57 +71,99 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  background:
-    radial-gradient(ellipse at 12% 0%, #273e61 0, transparent 54%),
-    radial-gradient(ellipse at 100% 14%, #2d3051 0, transparent 42%),
-    linear-gradient(145deg, #182840, var(--page) 72%);
+  font-size: var(--fs-m);
+  line-height: 1.4;
+  /* Ein ruhiger, kaum sichtbarer Verlauf statt mehrerer Farbflecken */
+  background: linear-gradient(180deg, #131e30, var(--page) 60%);
   background-attachment: fixed;
 }
-.appHeader, .bottom { background-color: var(--glass); border-color: var(--hairline); }
-.appHeader { box-shadow: 0 8px 26px rgb(6 13 29 / .18), inset 0 1px rgb(229 242 255 / .08); }
+.appHeader, .bottom { background-color: var(--glass); border-color: var(--border-subtle); }
+.appHeader { box-shadow: none; border-bottom: 1px solid var(--border-subtle); }
+
+/* Karten: flach und zurückgenommen, keine Glanzverläufe, ein einziger dezenter Rand */
 .card, .modalbox {
-  background: linear-gradient(150deg, rgb(195 217 255 / .09), transparent 62%), var(--surface);
-  border-color: var(--hairline);
-  box-shadow: 0 12px 30px rgb(6 12 27 / .22), inset 0 1px rgb(229 242 255 / .08);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  backdrop-filter: blur(18px) saturate(130%);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-.modalbox { background-color: #25334b; }
-.modal { background: rgba(3, 10, 20, .64); }
-.brand, .brandRow, .small, .tiny, .eyebrow, label, .statsTable th, .sixHint, .sixBoardTitle span { color: var(--subtle); }
+.card { padding: var(--space-4); margin-block: var(--space-2); }
+.modalbox { background-color: var(--surface-raised); box-shadow: 0 16px 40px rgb(3 8 18 / .45); }
+.modal { background: rgba(3, 10, 20, .7); }
+
+/* Aktueller Schritt = stärkste Fläche */
+#flow {
+  background: var(--surface-2);
+  border: 1px solid rgb(157 202 255 / .38);
+  box-shadow: 0 6px 20px rgb(3 8 18 / .35);
+}
+
+.brand, .brandRow, .small, .tiny, .eyebrow, label, .statsTable th, .sixHint, .sixBoardTitle span { color: var(--text-subtle); }
+label { font-size: var(--fs-s); font-weight: 600; }
+.small { font-size: var(--fs-s); }
+.tiny { font-size: var(--fs-xs); color: var(--text-faint); }
 .brand { color: var(--text); font-size: .79rem; letter-spacing: .01em; }
-h2, h3 { font-weight: 720; letter-spacing: -.025em; }
+h2, h3 { font-weight: 700; letter-spacing: -.015em; }
+h2 { font-size: var(--fs-l); margin: 0 0 var(--space-3); }
+h3 { font-size: var(--fs-m); margin: var(--space-4) 0 var(--space-2); }
 .team.home { color: #aedbff; }
 .team.away { color: #ffc0c7; }
 .team strong { font-variant-numeric: tabular-nums; }
-.center span, .statusline span, .lineup, .chip, .banner, .statCard, .eligibleNote,
-.trendTile, .timeoutSummary, .zoneInstruction, .build, .versionPill,
-.bottom button, button, select, input, textarea, .killZone, .zone9 button, .sixBoardCard {
-  color: var(--text);
-  background: var(--control);
-  border-color: var(--edge);
+
+/* Kopfzeilen-Chips: keine Rahmen, nur leichte Fläche */
+.center span, .statusline span, .build, .versionPill, .chip {
+  color: var(--text-subtle);
+  background: rgb(176 202 241 / .1);
+  border: 0;
 }
-button, select, input, textarea { box-shadow: inset 0 1px rgb(221 236 255 / .065); }
+.lineup, .banner, .statCard, .eligibleNote,
+.trendTile, .timeoutSummary, .zoneInstruction, .killZone, .zone9 button, .sixBoardCard {
+  color: var(--text);
+  background: var(--surface-3);
+  border-color: var(--border-subtle);
+}
+.bottom button, button, select, input, textarea {
+  color: var(--text);
+  background: var(--surface-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  box-shadow: none;
+}
+button { font-weight: 650; }
 @media (hover: hover) {
-  button:not(:disabled):hover, .bottom button:not(:disabled):hover { background-color: #405775; }
+  button:not(:disabled):hover, .bottom button:not(:disabled):hover { background-color: var(--surface-3-hover); }
 }
 button.primary, .tabs button.active, .evv-court-tools button[aria-pressed=true] {
-  background: linear-gradient(150deg, #3c72af, #294e84);
+  background: var(--accent-strong);
   color: #fff;
-  border-color: #8eb6ee;
-  box-shadow: 0 3px 14px rgb(11 22 49 / .3), inset 0 1px rgb(219 234 255 / .24);
+  border-color: var(--accent);
+  box-shadow: none;
 }
-button.good { background: linear-gradient(140deg, #246054, #1f423d); color: #cbf8e6; border-color: #55988b; }
-button.bad, button.danger { background: linear-gradient(140deg, #653a4d, #4b2e40); color: #ffdde2; border-color: #a97188; }
-button.blue { background: linear-gradient(140deg, #2d5075, #233e61); color: #d3ebff; border-color: #7298c2; }
-button:disabled { opacity: .62; }
-select option { background: var(--panel); color: var(--text); }
-button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible {
-  outline: 3px solid #9ed0ff;
+/* Semantische Buttons nutzen die Qualitätsskala: good = grün, bad/danger = rot */
+button.good { background: var(--q3-bg); color: var(--q3-text); border-color: var(--q3-edge); }
+button.bad, button.danger { background: var(--q0-bg); color: var(--q0-text); border-color: var(--q0-edge); }
+button.blue { background: #22426a; color: #dcecff; border-color: #5f8fc8; }
+button:disabled { opacity: .55; }
+select option { background: var(--surface-raised); color: var(--text); }
+/* Fokus-Ring: gelb, damit er sich von Akzent- und Qualitätsfarben abhebt */
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
+input::placeholder, textarea::placeholder { color: var(--text-faint); opacity: 1; }
+input[type="checkbox"] {
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 0;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.oppAutoLiberoField { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; }
 .toast { background: #f1f7ff; color: #122234; }
-.statsTable th, .statsTable td, .coachline { border-color: var(--edge); }
+.statsTable th, .statsTable td, .coachline { border-color: var(--border-subtle); }
 .sixPlayer, .tacticPlayer { color: #14283e; background: #e6f1ff; }
 .tacticPlayer:hover { color: #14283e; background: #cee3ff; }
 .court { border-color: #7395b5; }
@@ -85,7 +179,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 #liveCourtPanel[hidden], #livePacer[hidden], #liveOpponentSix[hidden], #setNav[hidden] { display: none; }
 .analysisLinks { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
 .analysisLinks a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 .8rem; color: var(--text); background: var(--control); border: 1px solid var(--edge); border-radius: .65rem; }
-.analysisLinks a:focus-visible { outline: 3px solid #9ed0ff; }
+.analysisLinks a:focus-visible { outline: 3px solid var(--focus-ring); }
 #flow > section + section { margin-top: 1.25rem; }
 #opponentAttackWatch ul { text-align: left; padding-inline-start: 1.5rem; }
 #opponentLineupCourt .tacticPlayer { touch-action: manipulation; transition: background-color .12s ease; }
@@ -498,6 +592,122 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
   button:not(.tacticPlayer):active { transform: none; }
 }
 
+#setup.guided-opening .startButtons { display: none; }
+body:has(#setup.guided-opening:not(.hidden)) .appHeader :is(.statusline, .lineups, .compactLineups),
+#setup.guided-opening #setupVersion { display: none; }
+#setup.guided-opening .opening-guide, #ssPriorFields:not([hidden]) {
+  margin-block: .65rem;
+  padding: .65rem .8rem;
+  border: 1px solid var(--hairline);
+  border-radius: .75rem;
+  background: var(--control);
+}
+#setup.guided-opening .opening-guide > :first-child, #ssPriorFields > :first-child { margin-block-start: 0; }
+#setup.guided-opening .opening-guide > :last-child, #ssPriorFields > :last-child { margin-block-end: 0; }
+#ssUseSchmidtScore, #ssStart { min-height: 44px; margin-block-start: .45rem; }
+#ssDraftStatus:not(:empty) { color: var(--subtle); }
+@media (max-width: 500px) {
+  #ssUseSchmidtScore, #ssStart { width: 100%; }
+}
+
+#modalBox:has(#nsServePreview) { width: min(100%, 66rem); scroll-padding-bottom: 5rem; }
+body:has(.modal:not(.hidden) #nsServePreview) #toast { pointer-events: none; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-court section { min-width: 0; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-court section::before {
+  content: attr(aria-label);
+  grid-column: 1 / -1;
+  color: #def0ff;
+  font-size: .73rem;
+  font-weight: 720;
+  text-align: center;
+}
+:is(#ssServePreview, #nsServePreview) .set-lineup-court section + section::before { color: #ffe0e4; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-marker {
+  min-width: 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+:is(#ssServePreview, #nsServePreview) .set-lineup-marker strong { font-size: clamp(.72rem, 1.65vw, .9rem); }
+:is(#ssServePreview, #nsServePreview) summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  color: var(--accent);
+}
+#nsServePreview > p { margin-block: .3rem; }
+#modalBox:has(#nsServePreview) :is(fieldset, .grid2 > section) { min-width: 0; }
+#modalBox:has(#nsServePreview) fieldset {
+  padding: .35rem .5rem .5rem;
+  border: 1px solid var(--hairline);
+  border-radius: .65rem;
+}
+#modalBox:has(#nsServePreview) > .grid2:has(#nsStart) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-block-start: .55rem;
+  padding: .4rem;
+  border: 1px solid var(--hairline);
+  border-radius: .85rem;
+  background: var(--panel);
+  box-shadow: 0 -.3rem 1rem rgb(6 13 29 / .22);
+}
+@media (max-width: 570px) {
+  #modalBox:has(#nsServePreview) > .grid2:has(#nsRot) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.game-picker-trigger {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .65rem;
+  font-size: .77rem;
+}
+@media (min-width: 650px) and (max-width: 850px) {
+  .appHeader:has(#switchGame) {
+    grid-template-columns: minmax(10.3rem, 1fr) minmax(15rem, 34rem) minmax(8.5rem, 1fr);
+  }
+  .appHeader .brandRow:has(#switchGame) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-content: center;
+    gap: 2px 3px;
+  }
+  .appHeader .brandRow:has(#switchGame) .brand { grid-area: 1 / 1; }
+  .appHeader .brandRow:has(#switchGame) .build { grid-area: 2 / 1; justify-self: center; }
+  .appHeader #switchGame { grid-area: 1 / 2 / span 2; padding-inline: .35rem; }
+}
+#modalBox:has(#gamePicker) { width: min(100%, 39rem); }
+#gamePicker.game-picker-list {
+  display: grid;
+  gap: .45rem;
+  margin-block: .8rem;
+  padding: 0;
+  list-style: none;
+}
+#gamePicker .game-picker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .15rem .65rem;
+  min-height: 52px;
+  padding: .5rem .65rem;
+  border: 1px solid var(--hairline);
+  border-radius: .75rem;
+  color: var(--text);
+  background: var(--control);
+  text-align: start;
+  text-decoration: none;
+}
+#gamePicker a.game-picker-row:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+#gamePicker a.game-picker-row:hover { border-color: var(--accent); }
+#gamePicker .game-picker-row[aria-current="page"] { border-color: #8eb6ee; background: #294b73; }
+#gamePicker .game-picker-row > span:first-child { display: grid; min-width: 0; gap: .12rem; }
+#gamePicker :is(.game-picker-name,.game-picker-status) { overflow-wrap: anywhere; }
+#gamePicker .game-picker-name { font-weight: 720; }
+#gamePicker .game-picker-status { color: var(--subtle); font-size: .82rem; }
+#gamePicker .game-picker-label { color: var(--accent); font-size: .82rem; }
+#closeGamePicker { min-height: 44px; }
+
 .liberoRedesignation {
   display: grid;
   gap: 8px;
@@ -541,3 +751,195 @@ body:has(.modal:not(.hidden)) { overflow: hidden; }
 @media (min-width: 1000px) {
   .evv-jersey-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* dev.10 · Aufschlag-Matchplan und Erfassung nach dem Aufschlag */
+.servePlanHint { margin: 4px 0 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgb(120 200 150 / .45); background: rgb(60 160 100 / .16); font-size: .95rem; text-align: left; }
+.servePlanHint.neutral { border-color: var(--hairline); background: rgb(255 255 255 / .04); color: var(--subtle); }
+.serveInline { display: grid; grid-template-columns: minmax(170px, 220px) 1fr; gap: 16px; align-items: start; margin: 4px 0 12px; text-align: left; }
+.serveInlineLabel { font-size: .8rem; font-weight: 700; color: var(--subtle); margin-bottom: 6px; }
+.serveZoneGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.serveZoneNet { grid-column: 1 / -1; text-align: center; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--subtle); border-bottom: 2px solid var(--hairline); padding-bottom: 2px; }
+.serveZoneGrid button { min-height: 44px; padding: 0; font-size: 1.05rem; }
+.serveKindRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.serveKindRow button { min-height: 44px; font-size: .85rem; }
+.serveInline button[aria-pressed="true"] { background: #9dcaff; color: #102a45; border-color: #9dcaff; }
+.oppReceptionRows .row { grid-template-columns: minmax(150px, 1fr) repeat(4, 64px); }
+.oppReceptionRows .positionReceiver span { color: var(--subtle); }
+.servePlanTable td { vertical-align: top; }
+.servePlanTable tr.currentRow th, .servePlanTable tr.currentRow td { background: rgb(157 202 255 / .12); }
+@media (max-width: 700px) { .serveInline { grid-template-columns: 1fr; } }
+.liveOpponentLiberoNote { margin: 0 0 6px; font-size: .75rem; color: #ffd58a; }
+
+/* dev.10 · Fokus-Modus: beim Scouten nur Spielstand, Gegnersechs, aktueller Schritt und Undo/Auszeit/Wechsel */
+body.focusMode #liveCourtPanel, body.focusMode #recent { display: none !important; }
+/* Matchplan bleibt als schmale Soll/Ist-Zeile erreichbar. */
+body.focusMode #livePacer { padding: 6px 10px; }
+body.focusMode #livePacer details, body.focusMode #livePacer summary { display: none; }
+body.focusMode nav.tabs button span { display: none; }
+body.focusMode nav.tabs button { min-height: 48px; padding: 6px; }
+body.focusMode #flow { font-size: 1.05rem; }
+body.focusMode #flow .grid4 button, body.focusMode #flow .row button { min-height: 56px; font-size: 1.05rem; }
+
+/* ==========================================================================
+   dev.11 · Komponenten im Design-System
+   ========================================================================== */
+
+/* Dock und Seitenleisten: eine flache Fläche, kein Glanz, kein Weichzeichner */
+.gameDock {
+  background: #121c2c; /* deckend, damit kein Inhalt durchscheint */
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.gameDock .tabs button svg { color: var(--text-subtle); }
+@media (min-width: 950px) and (min-height: 450px) and (orientation: landscape) {
+  /* Querformat: das Dock selbst ist unsichtbarer Container für die Seitenleisten */
+  .gameDock { border: 0; background: none; }
+  .gameDock .tabs, .gameDock .bottom {
+    border-color: var(--border-subtle);
+    background: var(--surface-1);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .gameDock button { min-height: 48px; }
+}
+.gameDock .tabs button:not(.active) { background: transparent; border-color: transparent; }
+@media (hover: hover) {
+  .gameDock .tabs button:not(.active):not(:disabled):hover { background: var(--surface-3); }
+}
+
+/* Live-Bereich: Touch-Ziele mindestens 48 px, gut lesbare Beschriftung */
+#flow { padding: var(--space-4); }
+#flow button { min-height: 48px; font-size: var(--fs-m); }
+#flow .row button, #flow .serveKindRow button { font-size: var(--fs-s); }
+#flow .backBtn { min-height: 48px; font-size: var(--fs-s); }
+#flow .grid2, #flow .grid3, #flow .grid4 { gap: var(--space-2); }
+#flow .row { gap: var(--space-2); margin-block: var(--space-2); }
+#flow .row > span, #flow .row > b { font-size: var(--fs-m); color: var(--text); }
+.liveWorkspace .quickPoints button { color: var(--text-subtle); background: transparent; border-color: var(--border-strong); }
+.scoutExtras summary { color: var(--text-subtle); font-size: var(--fs-s); }
+
+/* Gegner-Sechs neben dem Schritt: zurückgenommene Karte, klare Plätze */
+.liveOpponentCourt { gap: var(--space-1); padding: var(--space-1); background: #3d2a33; }
+.liveCourtSlot { border-color: rgb(255 211 214 / .16); background: #2f2029; }
+.liveCourtSlot small { color: #f0c4cb; font-size: var(--fs-xs); }
+.currentServerSlot { border-color: #ffbd94; background: #5a3a2c; }
+
+/* ---------- Qualitätsskala A3–A0 und D3–D0 ----------
+   Gilt für EVV-Annahme (rec|…), Gegner-Annahme (or|…, orp|…),
+   EVV-Abwehr (ed|…) und Gegner-Abwehr (od|…). */
+button:is([data-act$="|A3"], [data-act$="|D3"]) { background: var(--q3-bg); color: var(--q3-text); border-color: var(--q3-edge); }
+button:is([data-act$="|A2"], [data-act$="|D2"]) { background: var(--q2-bg); color: var(--q2-text); border-color: var(--q2-edge); }
+button:is([data-act$="|A1"], [data-act$="|D1"]) { background: var(--q1-bg); color: var(--q1-text); border-color: var(--q1-edge); }
+button:is([data-act$="|A0"], [data-act$="|D0"]) { background: var(--q0-bg); color: var(--q0-text); border-color: var(--q0-edge); }
+button:is([data-act$="|A3"], [data-act$="|A2"], [data-act$="|A1"], [data-act$="|A0"],
+          [data-act$="|D3"], [data-act$="|D2"], [data-act$="|D1"], [data-act$="|D0"]) {
+  font-weight: 750;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  button:is([data-act$="|A3"], [data-act$="|D3"]):not(:disabled):hover { background: #236e4c; }
+  button:is([data-act$="|A2"], [data-act$="|D2"]):not(:disabled):hover { background: #4d6627; }
+  button:is([data-act$="|A1"], [data-act$="|D1"]):not(:disabled):hover { background: #7d4d1a; }
+  button:is([data-act$="|A0"], [data-act$="|D0"]):not(:disabled):hover { background: #832a32; }
+}
+
+/* ---------- Aufschlag-Erfassung: Zielzone, Art, Hinweis ---------- */
+.servePlanHint {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-left: 4px solid var(--q3-edge);
+  border-radius: var(--radius-s);
+  background: rgb(63 179 122 / .12);
+  color: var(--text);
+  font-size: var(--fs-m);
+}
+.servePlanHint.neutral { border-left-color: var(--border-strong); background: rgb(176 202 241 / .06); color: var(--text-subtle); }
+.serveInline { gap: var(--space-4); margin: 0 0 var(--space-3); }
+.serveInlineLabel { font-size: var(--fs-s); font-weight: 650; color: var(--text-subtle); margin-bottom: var(--space-2); }
+.serveZoneNet { font-size: var(--fs-xs); color: var(--text-subtle); }
+.serveZoneGrid, .serveKindRow { gap: var(--space-2); }
+.serveZoneGrid button { min-height: 48px; font-size: var(--fs-l); font-variant-numeric: tabular-nums; }
+.serveKindRow button { min-height: 48px; }
+/* Gewählte Zone/Art: volle Akzentfläche, dunkle Schrift, Ring und Haken */
+.serveInline button[aria-pressed="true"],
+[data-reception-zone][aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: #fff;
+  box-shadow: 0 0 0 2px var(--accent);
+  font-weight: 800;
+}
+.serveInline .serveKindRow button[aria-pressed="true"]::before { content: "✓ "; }
+.serveInline button[aria-pressed="true"]:focus-visible { outline-color: var(--focus-ring); }
+.oppReceptionRows .row { grid-template-columns: minmax(150px, 1fr) repeat(4, 64px); }
+
+/* Matchplan-Leiste im Live-Bereich: Status als Randstreifen statt Vollfläche */
+.matchplan-live-status button.matchplan-reached,
+.matchplan-panel .matchplan-reached {
+  color: var(--q3-text);
+  background: rgb(63 179 122 / .14);
+  border-color: transparent;
+  border-left: 4px solid var(--q3-edge);
+}
+.matchplan-live-status button.matchplan-below,
+.matchplan-panel .matchplan-below {
+  color: var(--q0-text);
+  background: rgb(240 98 106 / .14);
+  border-color: transparent;
+  border-left: 4px solid var(--q0-edge);
+}
+
+/* ---------- Analyse: Tabellen und Kennzahlen ---------- */
+.statsTable {
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: var(--space-2) 0 var(--space-4);
+}
+.statsTable th, .statsTable td { padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border-subtle); }
+.statsTable thead th {
+  color: var(--text-subtle);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  vertical-align: bottom;
+  border-bottom: 2px solid var(--border-strong);
+}
+.statsTable tbody th {
+  color: var(--text);
+  font-size: var(--fs-s);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.statsTable tbody tr:nth-child(even) :is(th, td) { background: rgb(176 202 241 / .05); }
+.statsTable tbody :is(th, td):first-child { color: var(--text); }
+.statsTable td small, .statsTable th small { color: var(--text-subtle); }
+.servePlanTable td { vertical-align: top; }
+/* Aktuelle Gegner-Rotation: Akzentfläche und Streifen links */
+.statsTable tr.currentRow :is(th, td),
+.servePlanTable tr.currentRow :is(th, td) { background: rgb(157 202 255 / .16); }
+.statsTable tr.currentRow > :first-child,
+.servePlanTable tr.currentRow > :first-child { box-shadow: inset 4px 0 0 var(--accent); color: var(--text); }
+.statCards { gap: var(--space-2); margin: var(--space-3) 0; }
+.statCard {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  font-size: var(--fs-s);
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.statCard b { color: var(--text); font-size: var(--fs-xl); line-height: 1.1; }
+.statCard small { color: var(--text-subtle); font-size: var(--fs-xs); }
+.analysisLinks a { border-color: var(--border-subtle); border-radius: var(--radius-m); }

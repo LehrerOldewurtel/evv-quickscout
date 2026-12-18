@@ -33,6 +33,8 @@ test('iPad landscape keeps live buttons and opponent board touch targets reachab
   const page = await browser.newPage({
     viewport: { width: 1280, height: 740 }, hasTouch: true, reducedMotion: 'reduce',
   });
+  // Dieser Test prüft die vollständige klassische Live-Ansicht; der Fokus-Modus hat einen eigenen Test.
+  await page.addInitScript(() => localStorage.setItem('qs.focusMode', '0'));
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));

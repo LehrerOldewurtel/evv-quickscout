@@ -7,11 +7,20 @@
   const more = document.getElementById("moreActions");
   const extraActions = document.getElementById("extraActions");
 
+  // Im Fokus-Modus liegt „Aufstellung anzeigen“ unter „Mehr“, die Kopfzeile bleibt schlank.
+  extraActions.insertAdjacentHTML("afterbegin", '<button id="lineupsMore" type="button" class="focusOnlyAction" aria-controls="lineups" aria-expanded="false">Aufstellung anzeigen</button>');
+  const lineupsMore = document.getElementById("lineupsMore");
+  const focusToggle = document.getElementById("focusToggle");
+  if (focusToggle) focusToggle.after(lineupsMore);
+
   lineupToggle.addEventListener("click", () => {
     const expanded = header.classList.toggle("lineupsExpanded");
     lineupToggle.setAttribute("aria-expanded", String(expanded));
     lineupToggle.textContent = expanded ? "Aufstellung ausblenden ▴" : "Aufstellung anzeigen ▾";
+    lineupsMore.setAttribute("aria-expanded", String(expanded));
+    lineupsMore.textContent = expanded ? "Aufstellung ausblenden" : "Aufstellung anzeigen";
   });
+  lineupsMore.addEventListener("click", () => lineupToggle.click());
 
   function showExtraActions(expanded) {
     extraActions.hidden = !expanded;

@@ -2,6 +2,7 @@
 
 ## Verbindliche Grundlage
 
+- [PROJEKT.md](PROJEKT.md) bündelt den aktuellen Einstieg und die fachlichen Leitplanken für die Zusammenarbeit mit unterschiedlichen KI-Modellen.
 - [MASTERPROMPT.md](MASTERPROMPT.md) enthält den Produktauftrag und seine Abnahmekriterien. [ABNAHME.md](ABNAHME.md) hält den nachgewiesenen Umsetzungsstand fest.
 - Der freigegebene Ausgangspunkt ist `7.19.0-k1-auto-mb` (`f6b316bfbbcf30d4758fc954ef006bff59a1fc9e`). Prüfe zu Beginn den aktuellen Commit und dessen `version.js` im zugehörigen Entwicklungsbranch. Verwende bereits geprüfte Änderungen dieser Entwicklungslinie weiter und bewahre existierende lokale Änderungen.
 - Sichere den letzten geprüften Stand vor einer größeren Phase als Git-Ref. Änderungen gehören in den Entwicklungszweig. Merge und produktive Bereitstellung brauchen eine gesonderte Freigabe.

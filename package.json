@@ -1,0 +1,9 @@
+{
+  "name": "evv-quickscout",
+  "private": true,
+  "description": "Statische Volleyball-Scouting-App für das iPad. Keine Produktionsabhängigkeiten.",
+  "scripts": {
+    "test": "node --test tests/*.test.js && node tests/legacy-roundtrip.cjs",
+    "test:browser": "node --test --test-timeout=120000 tests/*.browser.cjs tests/browser.test.cjs tests/matchplan-browser.test.cjs tests/ipad-live-ux.test.cjs"
+  }
+}

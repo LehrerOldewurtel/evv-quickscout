@@ -501,7 +501,7 @@ async function documentedBlock(page, press) {
 
 async function checkBlockReport(page, press, game, set, status, points) {
   await press('[data-tab="stats"]');
-  await press('[href="#blockReport"]');
+  await press('.analysisLinks a[href="#blockReport"]');
   const scope = page.locator('#analysisScope');
   assert.equal(await scope.getAttribute('data-game'), game);
   assert.equal(await scope.getAttribute('data-set'), String(set));
