@@ -14,7 +14,7 @@ const assets = new Map([
   ['manifest.webmanifest', 'application/manifest+json'],
   ['formationen.js', 'text/javascript'], ['court-board.js', 'text/javascript'],
   ['scouting-analysis.js', 'text/javascript'], ['matchplan.js', 'text/javascript'],
-  ['court-board.css', 'text/css'], ['matchplan.css', 'text/css'], ['quickscout-theme.css', 'text/css'],
+  ['court-board.css', 'text/css'], ['matchplan.css', 'text/css'], ['quickscout-theme.css', 'text/css'], ['live-ux.css', 'text/css'],
 ]);
 let server;
 let browser;
