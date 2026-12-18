@@ -4,6 +4,9 @@
   const targets = ['IV', 'III', 'II', 'Hinterfeld'];
   const qualities = { A3: 'A+', A2: 'A~', A1: 'A−' };
   const receptionQualities = ['A0', ...Object.keys(qualities)];
+  const defenseQualities = ['D0', 'D1', 'D2', 'D3'];
+  const playableDefense = contact => defenseQualities.includes(contact?.quality) && contact.result !== 'DIRECT_ERROR' &&
+    (contact.quality !== 'D0' || ['SAVED', 'CONTINUE'].includes(contact.result));
   const pointResults = new Set(['KILL', 'BLOCK_OUT']);
   const errorResults = new Set(['ERROR', 'BLOCKED']);
   const attackResults = new Set([...pointResults, ...errorResults, 'CONTINUE', 'BLOCK_TOUCH']);
@@ -136,7 +139,8 @@
   function opponentAttacks(rallies) {
     const recorded = result => attackResults.has(result) || ['BLOCK', 'DEFENDED'].includes(result);
     return rallies.flatMap(rally => {
-      const opponent = (rally.chain || []).filter(contact => contact.side === 'Gegner');
+      const chain = rally.chain || [];
+      const opponent = chain.filter(contact => contact.side === 'Gegner');
       const attempts = opponent.filter(contact => contact.type === 'Attack' && recorded(contact.result));
       if (!attempts.length) {
         attempts.push(...opponent.filter(contact => contact.type === 'AttackResult' && contact.result === 'DEFENDED'));
@@ -144,20 +148,28 @@
           attempts.push({ result: rally.result, setTarget: opponent.findLast(contact => contact.type === 'Set')?.target, targetZone: rally.targetZone });
         }
       }
-      return attempts.map(contact => ({
-        playerId: contact.playerId || null,
-        player: contact.player || contact.attacker || null,
-        route: Object.hasOwn(contact, 'setTarget') && ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'Unbekannt',
-        setTarget: contact.setTarget || (!Object.hasOwn(contact, 'setTarget') && contact.route) || null,
-        targetZone: contact.targetZone || null,
-        position: contact.position || null,
-        defenseObservation: contact.defenseObservation || null,
-        set: rally.set,
-        rotation: contact.rotation ?? rally.opponentRotation,
-        point: pointResults.has(contact.result),
-        error: contact.result === 'ERROR',
-        blocked: ['BLOCK', 'BLOCKED'].includes(contact.result),
-      }));
+      return attempts.map(contact => {
+        const index = chain.indexOf(contact);
+        const next = index < 0 ? null : chain[index + 1];
+        const block = next?.side === 'EVV' && next.type === 'Block' ? next : null;
+        const following = block?.result === 'TOUCH' ? chain[index + 2] : next;
+        const defense = following?.side === 'EVV' && following.type === 'Defense' ? following : null;
+        return {
+          playerId: contact.playerId || null,
+          player: contact.player || contact.attacker || null,
+          route: Object.hasOwn(contact, 'setTarget') && ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'Unbekannt',
+          setTarget: contact.setTarget || (!Object.hasOwn(contact, 'setTarget') && contact.route) || null,
+          targetZone: contact.targetZone || null,
+          position: contact.position || null,
+          defenseObservation: contact.defenseObservation || null,
+          set: rally.set,
+          rotation: contact.rotation ?? rally.opponentRotation,
+          point: pointResults.has(contact.result),
+          error: contact.result === 'ERROR',
+          blocked: ['BLOCK', 'BLOCKED'].includes(contact.result),
+          block, defense,
+        };
+      });
     });
   }
 
@@ -265,8 +277,7 @@
       const row = rows.get(key);
       row[field]++;
       if (block.side === 'Gegner') away[field]++;
-      if (block.result === 'TOUCH' && next?.type === 'Defense' && next.side === block.side &&
-          ['D0', 'D1', 'D2', 'D3'].includes(next.quality) && next.result !== 'DIRECT_ERROR') {
+      if (block.result === 'TOUCH' && next?.type === 'Defense' && next.side === block.side && playableDefense(next)) {
         row.playable++;
         if (block.side === 'Gegner') away.playable++;
       }
@@ -295,7 +306,108 @@
     return { own: [...own.values()], away, awayPlayers: [...awayPlayers.values()] };
   }
 
-  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats });
+  function trainingSummary(rallies, { set = null, minSample = 5, lossGroups, unforcedErrors } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : 5;
+    const small = total => total > 0 && total < minimum;
+    const knownWinner = rally => ['EVV', 'Gegner'].includes(rally.winner);
+    const isPosition = value => Number.isInteger(value) && value >= 1 && value <= 6;
+    const weakQuality = quality => ['A0', 'A1'].includes(quality);
+    const weakStats = contacts => {
+      const weak = contacts.filter(contact => weakQuality(contact.quality));
+      const withOutcome = weak.filter(contact => typeof contact.sideout === 'boolean');
+      return { count: weak.length, total: contacts.length, losses: withOutcome.filter(contact => !contact.sideout).length,
+        withOutcome: withOutcome.length, smallSample: small(contacts.length), outcomeSmallSample: small(withOutcome.length) };
+    };
+    const defenseStats = contacts => {
+      const rated = contacts.filter(contact => defenseQualities.includes(contact?.quality));
+      return { rated: rated.length, playable: rated.filter(playableDefense).length, smallSample: small(rated.length) };
+    };
+    const groupBy = (values, keyFor) => {
+      const groups = new Map();
+      for (const value of values) {
+        const key = keyFor(value);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(value);
+      }
+      return groups;
+    };
+
+    const k1Scope = sample.filter(rally => rallyPhase(rally) === 'K1');
+    const k1Rallies = k1Scope.filter(knownWinner);
+    const receptions = receptionAttempts(k1Scope);
+    const receiveByRally = new Map(receptions.map(contact => [contact.rally, contact]));
+    const reasonByRally = new Map((lossGroups?.(sample) || []).flatMap(group => group.losses.map(item => [item.rally, item.label])));
+    const k1Groups = [...groupBy(k1Rallies, rally => {
+      const rotation = isPosition(rally.rotation) ? rally.rotation : null;
+      const position = isPosition(rally.evvSetterPosition) ? rally.evvSetterPosition : null;
+      return JSON.stringify([rotation, position]);
+    })].map(([key, games]) => {
+      const [rotation, position] = JSON.parse(key);
+      const observed = games.map(rally => receiveByRally.get(rally)).filter(Boolean);
+      const lost = games.filter(rally => rally.winner === 'Gegner');
+      const reasons = groupBy(lost, rally => reasonByRally.get(rally) || 'Abschluss offen');
+      return { rotation, position, wins: games.length - lost.length, losses: lost.length, total: games.length,
+        receptions: observed.length, unrated: games.length - observed.length, weak: weakStats(observed),
+        lossReasons: [...reasons].map(([label, entries]) => ({ label, count: entries.length })), smallSample: small(games.length) };
+    });
+
+    const serves = serveAttempts(sample).filter(serve => serve.side === 'EVV');
+    const servesByTarget = groupBy(serves.filter(serve => serve.receiverId || /^#?\d+$/.test(serve.receiver || '')),
+      serve => serve.receiverId ? `id:${serve.receiverId}` : `number:${serve.receiver}`);
+    const servesByZone = groupBy(serves.filter(serve => serve.serveTargetZone), serve => serve.serveTargetZone);
+    const serveGroup = contacts => {
+      const rated = contacts.filter(contact => contact.quality).length;
+      return { total: contacts.length, rated, weak: contacts.filter(contact => weakQuality(contact.quality)).length,
+        smallSample: small(contacts.length), ratedSmallSample: small(rated) };
+    };
+    const attacks = opponentAttacks(sample);
+    const playerNumber = attack => String(attack.player ?? '').match(/^#?([1-9]\d{0,4})$/)?.[1];
+    const routes = [...groupBy(attacks, attack => attack.route)].map(([route, attempts]) => {
+      const points = attempts.filter(attack => attack.point).length;
+      const errors = attempts.filter(attack => attack.error).length;
+      const blocked = attempts.filter(attack => attack.blocked).length;
+      const blocks = { points: 0, touches: 0, tooled: 0 };
+      for (const attempt of attempts) {
+        const field = { BLOCK: 'points', TOUCH: 'touches', TOOLED: 'tooled' }[attempt.block?.result];
+        if (field) blocks[field]++;
+      }
+      const byPlayer = groupBy(attempts.filter(attempt => attempt.playerId || playerNumber(attempt)),
+        attempt => attempt.playerId ? `id:${attempt.playerId}` : `number:${playerNumber(attempt)}`);
+      const ranked = [...byPlayer.values()].map(contacts => {
+        const number = contacts.map(playerNumber).findLast(Boolean);
+        return { playerId: contacts[0].playerId, player: number ? `#${number}` : null,
+          points: contacts.filter(contact => contact.point).length, total: contacts.length };
+      }).sort((a, b) => b.points - a.points || b.total - a.total);
+      const first = ranked[0];
+      const leader = first?.points ? { ...first, tied: ranked.filter(player => player.points === first.points).length } : null;
+      const observations = route === 'Unbekannt' ? [] : attempts
+        .filter(attempt => Number.isInteger(attempt.targetZone) && attempt.targetZone >= 1 && attempt.targetZone <= 9)
+        .map(attempt => ({ zone: attempt.targetZone, playerId: attempt.playerId, set: attempt.set }));
+      return { route, total: attempts.length, points, errors, blocked, efficiency: (points - errors - blocked) / attempts.length,
+        blocks, defenses: defenseStats(attempts.map(attempt => attempt.defense)), smallSample: small(attempts.length), observations, leader };
+    }).sort((a, b) => b.total - a.total);
+
+    const k1Losses = k1Groups.reduce((count, group) => count + group.losses, 0);
+    return {
+      set, minSample: minimum,
+      k1: { wins: k1Rallies.length - k1Losses, losses: k1Losses, total: k1Rallies.length,
+        unrated: k1Rallies.filter(rally => !receiveByRally.has(rally)).length, weak: weakStats(receptions), groups: k1Groups },
+      serve: { attempts: serves.length, aces: serves.filter(serve => serve.result === 'ACE').length,
+        errors: serves.filter(serve => serve.result === 'ERROR').length,
+        out: serves.filter(serve => serve.serveError === 'OUT').length, net: serves.filter(serve => serve.serveError === 'NET').length,
+        unknownReceiver: serves.filter(serve => !serve.receiverId && !/^#?\d+$/.test(serve.receiver || '')).length,
+        unknownZone: serves.filter(serve => !serve.serveTargetZone).length,
+        targets: [...servesByTarget.values()].map(contacts => ({ playerId: contacts.at(-1).receiverId, player: contacts.at(-1).receiver, ...serveGroup(contacts) })),
+        zones: [...servesByZone].map(([zone, contacts]) => ({ zone, ...serveGroup(contacts) })),
+        unforced: unforcedErrors?.(sample) || null, smallSample: small(serves.length) },
+      opponent: { total: attacks.length, routes, blocks: blockStats(sample),
+        defenses: defenseStats(sample.flatMap(rally => (rally.chain || []).filter(contact => contact.side === 'EVV' && contact.type === 'Defense'))),
+        smallSample: small(attacks.length) },
+    };
+  }
+
+  const api = Object.freeze({ summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

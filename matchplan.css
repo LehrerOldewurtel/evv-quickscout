@@ -102,3 +102,51 @@
 .mark.shotServe { border-radius: 2px; }
 .mark.shotRoute { display: grid; place-items: center; width: 25px; height: 25px; color: white; border-radius: 3px; transform: translate(-50%, -50%) rotate(45deg); }
 .mark.shotRoute > span { transform: rotate(-45deg); font-size: .73rem; font-weight: 750; }
+
+#trainingReport { text-align: start; scroll-margin-block-start: .75rem; }
+#trainingReport > :is(ul,ol):has(> [data-training-topic]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .55rem;
+  margin-block: .7rem;
+  padding: 0;
+  list-style: none;
+}
+#trainingReport [data-training-topic] {
+  min-width: 0;
+  padding: .6rem .75rem;
+  border: 1px solid var(--hairline);
+  border-radius: .7rem;
+  background: var(--control);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#trainingReport [data-training-topic] > strong { color: var(--text); }
+#trainingReport [data-training-topic] > p { margin: .28rem 0 0; }
+#trainingReport a { color: var(--accent); text-underline-offset: .15em; }
+#trainingReport button[data-training-route] {
+  min-height: 44px;
+  max-width: 100%;
+  margin: .2rem .25rem .2rem 0;
+  padding: .2rem .55rem;
+  color: var(--accent);
+  font-size: .82rem;
+}
+@media print {
+  body:has(#trainingReport) { padding: 0; background: white; color: #182238; }
+  body:has(#trainingReport) :is(.gameDock,.analysisLinks,.analysisTools) { display: none; }
+  body:has(#trainingReport) .appHeader { position: static; margin-inline: 0; }
+  body:has(#trainingReport) :is(.appHeader,.card) { background: white; box-shadow: none; backdrop-filter: none; }
+  body:has(#trainingReport) :is(.small,.tiny,.team.home,.team.away,.brand) { color: #334459; }
+  #trainingReport > :is(ul,ol):has(> [data-training-topic]) { display: block; }
+  #trainingReport [data-training-topic] {
+    break-inside: avoid;
+    margin-block: .4rem;
+    background: white;
+    border-color: #b6c1ce;
+  }
+  #trainingReport [data-training-topic] > strong { color: #182238; }
+  #trainingReport a { color: #244b7d; }
+  #trainingReport h3 { break-after: avoid; }
+  #trainingReport button[data-training-route] { display: none; }
+}
