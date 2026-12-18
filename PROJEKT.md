@@ -12,8 +12,9 @@ EVV QuickScout ist eine statische Volleyball-Scouting-App für den Einsatz am iP
 | Neu in dev.11 | Video-Nacherfassung per Tastatur, K1-Schritt und Hochformat, Design-System. Details in [ABNAHME.md](ABNAHME.md). |
 | Neu in dev.10 | Aufschlag-Matchplan je Gegner-Rotation, Erfassung von Zielzone, Aufschlagart und Empfänger nach dem Aufschlag, Gegner-Libero-Automatik, Fokus-Modus für die Live-Ansicht. Details in [ABNAHME.md](ABNAHME.md). |
 | Abnahme dev.10 | 83 Node-Tests, 43 Chromium-Tests, 528 Migrationen alter Spielstände, 72 Wechselabläufe und die fünf Prüfscripte im Projektstamm bestanden. WebKit wurde für dev.10 nicht lokal ausgeführt. |
-| Bereitstellung | Auf GitHub Pages war bei der Übergabe dev.9.1 veröffentlicht. Für Merge und produktive Bereitstellung gilt die gesonderte Freigabe aus der Projektanleitung. |
-| Offen | WebKit-Lauf und Test auf dem physischen iPad in der Halle für dev.10. Die Browserläufe verwenden simulierte iPad-Viewports und Touch-Eingaben. |
+| Bereitstellung | GitHub Pages (`main`) zeigt dev.12, freigegeben vom Trainer am 18.12.2026 (dev.11 ebenfalls am 18.12.). Für jede weitere produktive Bereitstellung gilt die gesonderte Freigabe aus der Projektanleitung. |
+| Abnahme dev.12 | 101 Node-Tests, 72 Chromium-Tests, 528 Migrationen, 72 Wechselabläufe und die fünf Prüfscripte bestanden; Befunde der unabhängigen Prüfung behoben. |
+| Offen | WebKit-Lauf und Test auf dem physischen iPad in der Halle für dev.10 bis dev.12. Die Browserläufe verwenden simulierte iPad-Viewports und Touch-Eingaben. Kaderlisten mit Import aus SAMS und Spielberichtsbögen sind für dev.13 geplant. |
 
 [Aktueller Abnahmestand](ABNAHME.md) · [PR #10](https://github.com/LehrerOldewurtel/evv-quickscout/pull/10) · [WebKit-Lauf](https://github.com/LehrerOldewurtel/evv-quickscout/actions/runs/50274875804)
 
