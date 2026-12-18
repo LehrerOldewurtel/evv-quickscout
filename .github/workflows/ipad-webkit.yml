@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -23,7 +25,7 @@ jobs:
           QUICKSCOUT_BROWSER: webkit
         run: |
           set -o pipefail
-          node --test --test-reporter=tap tests/browser.test.cjs tests/matchplan-browser.test.cjs tests/court-board.browser.cjs tests/ipad-live-ux.test.cjs tests/hall-acceptance.browser.cjs tests/schmidt-entry.browser.cjs | tee webkit.tap
+          node --test --test-timeout=90000 --test-reporter=tap tests/browser.test.cjs tests/matchplan-browser.test.cjs tests/court-board.browser.cjs tests/ipad-live-ux.test.cjs tests/hall-acceptance.browser.cjs tests/schmidt-entry.browser.cjs tests/launch-upgrade.browser.cjs | tee webkit.tap
       - name: Upload the WebKit test report
         if: always()
         uses: actions/upload-artifact@v4
