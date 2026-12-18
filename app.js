@@ -734,7 +734,7 @@ function commit(w,data={},mark=null){
  if(st.setEnded||st.matchEnded)return toast("Satz ist beendet");
  if(st.liberoPendingReturn)return liberoPlanner();
  if(st.opponentTeam?.replacement?.pending)return editOpponentLibero();
- data=withServeObservation(data);
+ data=withVideoTime(withServeObservation(data));
  serveObservation=null;
  const prev=snapshot("rally");
  st.rallyUndo.push(prev);
@@ -1801,6 +1801,11 @@ function withServeObservation(data){
  if(observation?.kind)contact.serveKind=observation.kind;
  if(contact.result!=="ERROR"&&(aceZone||observation?.zone))contact.serveTargetZone=aceZone||observation.zone;
  return {...data,chain:[contact,...chain.filter(item=>item.type!=="Serve")]};
+}
+// Video-Nacherfassung (video-entry.js): optionale Videozeit in Sekunden je Rallye.
+function withVideoTime(data){
+ const seconds=globalThis.QSVideoEntry?.videoTime?.();
+ return Number.isInteger(seconds)&&seconds>=0?{...data,videoTime:seconds}:data;
 }
 const SERVE_KINDS={stand:"Standfloat",jumpFloat:"Sprungfloat",jumpSpin:"Sprung mit Topspin",other:"Anderer Aufschlag"};
 function editServeObservation(){
