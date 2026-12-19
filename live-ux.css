@@ -94,3 +94,29 @@ body:not(.focusHeader) #lineupsMore { display: none; }
   body.focusMode #liveOpponentSix .liveOpponentHeading { margin: 0 0 .25rem; }
   body.focusMode #flow .k1Receivers.receptionGrid:has([data-act^="pickReception|"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+
+/* Kader (dev.13): Kaderpflege, Einfügen aus dem Spielbericht, Aufstellen per Antippen. Trefferflächen ab 48 px. */
+.kader-placement { margin: var(--space-3, 12px) 0; padding: var(--space-3, 12px); border: 1px solid var(--border-subtle, rgba(0,0,0,.1)); border-radius: var(--radius-m, 12px); }
+.kader-placement h3 { margin: 0; }
+.kader-switch { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2, 8px); margin: var(--space-2, 8px) 0; }
+.kader-switch button, .kader-chip, .kader-target, .kader-remove, .kader-placement button, #kaderMore { min-height: 48px; min-width: 48px; }
+.kader-bench { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); margin: var(--space-2, 8px) 0; }
+.kader-chip { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 6px 12px; text-align: left; line-height: 1.15; }
+.kader-chip small, .kader-target small { font-size: var(--fs-xs, .75rem); font-weight: 600; opacity: .85; }
+.kader-chip.placed { opacity: .62; }
+.kader-chip[aria-pressed="true"] { outline: 3px solid var(--accent, #0071e3); outline-offset: 1px; opacity: 1; }
+.kader-targets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2, 8px); }
+.kader-target { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 56px; text-align: left; overflow: hidden; }
+.kader-target span { font-size: var(--fs-s, .875rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.kader-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.kader-table { width: 100%; border-collapse: collapse; }
+.kader-table th { font-size: var(--fs-xs, .75rem); text-align: left; padding: 4px; }
+.kader-table td { padding: 3px 4px; vertical-align: middle; }
+.kader-table td:first-child input { width: 4.2em; }
+.kader-table td .tiny { display: block; }
+.kader-table input[type="checkbox"] { width: 28px; height: 28px; min-height: 28px; }
+.kader-check { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; }
+.kader-club { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2, 8px); }
+#kaderPasteText { width: 100%; min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; border-radius: var(--radius-s, 8px); padding: 8px; background: var(--surface-3, #fff); color: var(--text, inherit); border: 1px solid var(--border-strong, #ccc); }
+.kader-warning { padding: 8px 10px; border-radius: var(--radius-s, 8px); background: rgb(255 196 0 / .16); font-size: var(--fs-s, .875rem); }
+@media (max-width: 700px) { .kader-club { grid-template-columns: 1fr; } }
