@@ -308,3 +308,41 @@ test('Kader: alter Spielstand ohne Kaderspieler lädt weiter, Kaderspieler aus f
   assert.equal((await state(page)).started, true);
   assert.equal(await page.evaluate(() => window.EVV_QS_TEST.jersey('k-fremd')), '45');
 });
+
+test('Kader: gleiche Vornamen in der Vorschau, Rolle L für einen Spieler der Startsechs bricht das laufende Spiel nicht', async t => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1180, height: 820 } });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, []));
+  await page.goto(base);
+  await page.locator('#ssStart').click();
+  const before = await state(page);
+  assert.equal(before.started, true);
+
+  // Spielbericht mit zwei Spielern namens Jonas: Vorschau weist die Mehrdeutigkeit aus.
+  await page.evaluate(() => localStorage.setItem('qs.kader.v1', JSON.stringify({ version: 1, clubs: {},
+    evv: [{ id: 'jonas', number: '12', name: 'Jonas', role: 'D', active: true }] })));
+  await page.reload();
+  if (!await page.locator('#extraActions').isVisible()) await page.locator('#moreActions').tap();
+  await page.locator('#kaderMore').tap();
+  await page.locator('#quickscoutDialogTitle', { hasText: 'Kader' }).waitFor();
+  await page.locator('#kaderPaste').first().tap();
+  await page.locator('#kaderPasteText').fill(['A Erkelenzer VV II', '12 Alpha, Jonas', '3 Beta, Jonas', 'A Libero', 'A Offizielle'].join('\n'));
+  await page.locator('#kaderPreview').tap();
+  const note = page.locator('[data-kader-ambiguous]');
+  await note.waitFor();
+  assert.match(await note.innerText(), /Name nicht eindeutig/);
+  assert.match(await note.innerText(), /neu angelegt/);
+
+  // Kaderrolle L für einen Spieler der laufenden Startsechs: Reload liest das Spiel weiter.
+  const fieldPlayer = before.lineup[3];
+  await page.evaluate(id => localStorage.setItem('qs.kader.v1', JSON.stringify({ version: 1, clubs: {},
+    evv: [{ id, number: '77', name: 'Probe', role: 'L', active: true }] })), fieldPlayer);
+  await page.reload();
+  const after = await state(page);
+  assert.equal(after.started, true, 'Spielstand bleibt lesbar');
+  assert.equal(JSON.stringify(after.lineup), JSON.stringify(before.lineup));
+  assert.equal(await page.locator('#setup').isHidden(), true);
+});

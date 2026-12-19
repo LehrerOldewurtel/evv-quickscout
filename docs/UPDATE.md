@@ -2,11 +2,22 @@
 
 ## So kommt eine neue Version an
 
-Ab dev.12.1 (Update-Strategie aus `dev/agent13-update`) holt der Service Worker `index.html`, `start.html` und `spiel.html` zuerst aus dem Netz. Antwortet das Netz nicht innerhalb von 3 Sekunden oder gar nicht, liefert er die installierte Fassung aus dem Cache. Die übrigen Dateien kommen aus dem Versions-Cache, solange ihr Versionskennzeichen (`?v=…`) zum Service Worker passt. Eine neuere `index.html` fordert neue Kennzeichen an und bekommt ihre Dateien deshalb aus dem Netz. Der Cache wird nur bei der Installation einer Version befüllt. Offline passen Seite und Dateien also immer zusammen.
+Ab dev.12.1 (Update-Strategie aus `dev/agent13-update`) holt der Service Worker `index.html`, `start.html` und `spiel.html` zuerst aus dem Netz. Antwortet das Netz nicht innerhalb von 3 Sekunden oder gar nicht, liefert er die installierte Fassung aus dem Cache. Das gilt auch, wenn der Server einen Fehler wie 404 meldet. Die übrigen Dateien kommen aus dem Versions-Cache, solange ihr Versionskennzeichen (`?v=…`) zum Service Worker passt. Der Cache wird nur bei der Installation befüllt. Offline passen Seite und Dateien also immer zusammen.
+
+Seit der Prüfung von dev.13 gilt zusätzlich:
+
+- **Neue Seite nur mit vollständigen Dateien.** Fordert eine `index.html` aus dem Netz Dateien mit einem anderen Kennzeichen an (neue Version veröffentlicht, neuer Service Worker noch nicht aktiv), lädt der Service Worker diese Dateien zuerst in einen Zwischen-Cache. Das darf bei langsamem Hallen-WLAN bis zu 20 Sekunden dauern. Kommen alle an, startet die neue Seite mit genau diesen Dateien. Fehlt eine Datei (Fehler, 404 während der Veröffentlichung, Zeitlimit), zeigt er die installierte Fassung. Dateien mit fremdem Kennzeichen kommen nie aus dem Cache einer anderen Version. Neue Seite und alter App-Code laufen dadurch nicht mehr zusammen. [Prüftest](../tests/review-dev13-update.browser.cjs), [404-Fall](../tests/update-staging.browser.cjs)
+- **Installation mit versionierten Adressen.** Die Installation lädt alle Dateien außer den Seiten als `datei?v=<Kennzeichen>` und legt sie unter der normalen Adresse ab. Ein CDN, das für die unversionierte Adresse noch die alte Datei hält, gelangt so nicht in den neuen Versions-Cache. Geprüft werden `version.js` (versioniert und unversioniert) und ob `index.html` das eigene Kennzeichen anfordert. Erst danach wird der Cache geschrieben. Eine abgebrochene Installation lässt einen vorhandenen Cache derselben Version unberührt.
 
 Beim Start und bei jeder Rückkehr in den Vordergrund prüft die App, ob eine neue Version veröffentlicht ist. Ist eine da, erscheint oben der Hinweis **Neue Version verfügbar – jetzt laden**. Die App lädt nie von selbst neu. Während einer offenen Rallye lehnt der Button das Neuladen ab und bittet, die Rallye erst abzuschließen. Spielstände im Browser-Speicher bleiben bei jedem Update erhalten.
 
 Unter **Mehr → Nach Update suchen** steht die installierte Version mit dem Ergebnis: „aktuell“, „neue Version … wird geladen – jetzt laden“ oder „keine Verbindung“.
+
+## Spielstände zwischen Versionen
+
+Spielstände liegen im Browser-Speicher und überstehen jedes Update. Läuft auf einem Gerät eine ältere Version als auf einem anderen (zum Beispiel offline gestartet), kann ein Spielstand einer neueren Version geladen werden, solange dessen Grundstruktur gleich bleibt. Felder, die diese Version nicht kennt, reicht sie beim Speichern unverändert durch: im Spielstand-Kern (`st`), im EVV- und Gegnerteil (`st.teams`), in Rallyes und Kontakten, in den Gegnerdaten und neben `st`/`opponent`. Nicht erhalten bleiben unbekannte Felder einzelner EVV-Spielereinträge in `teams.EVV.players`, weil diese Version die Spielerliste aus ihrem Kader neu schreibt. [Test](../tests/kader-libero-rescue.test.js)
+
+Wer Libero ist, liest die App aus den Libero-Angaben des Spielstands, nie aus dem geräteweiten Kader. Die Kaderrolle „L“ ist nur die Vorbelegung für neue Spiele. Ein in dev.13 durch eine Kaderänderung unlesbar gewordener Spielstand lädt ab dieser Korrektur wieder.
 
 ## Ältere Geräte (dev.9.1 bis dev.12.1)
 

@@ -426,28 +426,47 @@ function newPlayerId(name,used){
 
 const simpleName=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
 
-// Importierte Spieler in den EVV-Kader übernehmen: zuerst über den Namen, sonst über die Nummer zuordnen.
+// Importierte Spieler in den EVV-Kader übernehmen. Ein Name ordnet nur eindeutig zu: Passt ein
+// Eintrag auf mehrere Kaderspieler oder passen mehrere Einträge auf denselben Kaderspieler (gleiche
+// Vornamen), entscheidet die Nummer. Ohne passende Nummer wird ein neuer Spieler angelegt.
+// report.ambiguous nennt diese Fälle, damit die Vorschau sie anzeigen kann.
 function mergeEvvPlayers(current,incoming){
  const players=current.map(player=>({...player}));
  const used=new Set(players.map(player=>player.id));
- const report={added:[],updated:[]};
- for(const entry of incoming){
-  const names=[entry.name,entry.firstName,entry.fullName].map(simpleName).filter(Boolean);
-  let match=players.find(player=>names.includes(simpleName(player.name)));
-  if(!match&&entry.number)match=players.find(player=>player.active!==false&&player.number===entry.number);
+ const report={added:[],updated:[],ambiguous:[]};
+ const namesOf=entry=>[entry.name,entry.firstName,entry.fullName].map(simpleName).filter(Boolean);
+ const byName=incoming.map(entry=>{const names=namesOf(entry);return players.filter(player=>names.includes(simpleName(player.name)))});
+ const claims=new Map();
+ byName.forEach(list=>list.forEach(player=>claims.set(player,(claims.get(player)||0)+1)));
+ const taken=new Set();
+ incoming.forEach((entry,index)=>{
+  const candidates=byName[index].filter(player=>!taken.has(player));
+  let match=null,ambiguous=false;
+  if(candidates.length===1&&claims.get(candidates[0])===1)match=candidates[0];
+  else if(byName[index].length){
+   ambiguous=true;
+   if(entry.number)match=candidates.find(player=>player.number===entry.number)||null;
+  }
+  if(!match&&entry.number)match=players.find(player=>!taken.has(player)&&player.active!==false&&player.number===entry.number&&
+   // Ein Kaderspieler, den ein anderer Eintrag eindeutig über den Namen beansprucht, bleibt diesem.
+   !incoming.some((other,i)=>i!==index&&byName[i].length===1&&byName[i][0]===player&&claims.get(player)===1))||null;
   const role=entry.libero?"L":entry.role||"";
+  const label=entry.name||entry.fullName||`Nr. ${entry.number}`;
   if(match){
+   taken.add(match);
    if(entry.number)match.number=entry.number;
    if(role)match.role=role;
    match.active=true;
    report.updated.push(match.name);
+   if(ambiguous)report.ambiguous.push(`${label}${entry.number?" #"+entry.number:""} → ${match.name} (über die Nummer)`);
   }else{
-   const name=entry.name||entry.fullName||`Nr. ${entry.number}`;
-   const id=newPlayerId(name,used);used.add(id);
-   players.push({id,number:entry.number||"",name,role,active:true});
-   report.added.push(name);
+   const id=newPlayerId(label,used);used.add(id);
+   const player={id,number:entry.number||"",name:label,role,active:true};
+   players.push(player);taken.add(player);
+   report.added.push(label);
+   if(ambiguous)report.ambiguous.push(`${label}${entry.number?" #"+entry.number:""} → neu angelegt (Name mehrdeutig)`);
   }
- }
+ });
  return {players,report,conflict:evvNumberConflict(players)};
 }
 

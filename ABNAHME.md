@@ -1,5 +1,30 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.13 · Kader, Matchplan-Soll und Update
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Kader | Geräteweiter Kader für EVV und Gegner (`qs.kader.v1`), Einfügen aus SAMS-Spielberichten mit Vorschau, Aufstellen per Antippen, Bank im Spiel, Kader im JSON-Export und -Import. Die Kaderrolle „L“ ist nur die Vorbelegung für neue Spiele. Im Spiel gilt die Libero-Meldung des Spielstands, deshalb kann je Spiel ein anderer Spieler mit eigener Nummer Libero sein. [Unit-Tests](tests/roster.test.js), [Browsertest](tests/roster.browser.cjs) |
+| Matchplan-Soll | Soll-Vorgaben je Gegner-Rotation und Aufschläger (Annahmespieler, Zone, Art), Live-Planzeile, Soll/Ist mit Nennern, Hinweis „Plan prüfen“, Auszeit, Wiederverwendung je Gegner. Asse mit erfasster A0-Annahme zählen auf den getroffenen Spieler. [Unit-Tests](tests/matchplan-soll.test.js), [Browsertest](tests/matchplan-soll.browser.cjs), [Beschreibung](docs/MATCHPLAN_PRUEFUNG.md) |
+| Update | Seiten zuerst aus dem Netz, neue Seite nur mit vollständig geladenen Dateien ihrer Version, Installation über versionierte Adressen, Hinweis „Neue Version verfügbar“ ohne automatisches Neuladen. [Beschreibung](docs/UPDATE.md), [Browsertests](tests/update-strategy.browser.cjs), [404-Fall](tests/update-staging.browser.cjs) |
+| Chromium | 128 Node-Tests, 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte und 86 Chromium-Tests (einschließlich der Prüftests) bestanden. |
+| WebKit | **NICHT GETESTET.** In der Prüfumgebung war keine WebKit-Engine installiert. |
+| Physisches iPad | **NICHT GETESTET.** Besonders offen: Update als Home-Bildschirm-App und bei langsamem Hallen-WLAN. |
+
+**Unabhängige Prüfung dev.13** (Prüftests aus `dev/agent-review13`, [Node](tests/review-dev13.test.js), [Browser](tests/review-dev13-update.browser.cjs)). Alle Befunde behoben, die Prüftests blieben unverändert:
+
+| Befund | Behebung |
+|---|---|
+| Kritisch: Kaderrolle „L“ machte gespeicherte Spiele unlesbar | `validLineup` prüft gespeicherte Aufstellungen nur noch auf Struktur und bekannte Spieler. Wer Libero ist, steht in `liberoIds`, `teams.EVV.liberos` und den Neubenennungen. `guardMatchRoles` gibt Feldspielern des laufenden Spiels mit Kaderrolle „L“ für die Sitzung ihre Rolle aus Spielstand oder fester Liste zurück. In Aufstellungs-, Wechsel- und Plan-Dialogen zählt im laufenden Spiel die Libero-Meldung des Spiels (`fieldEligible`). Rettungsweg: Ein dev.13-Spielstand mit „L“ im Spielstand selbst lädt wieder. [Tests](tests/kader-libero-rescue.test.js) |
+| Langsames Netz: neue Seite mit altem `app.js` | Der Service Worker lädt die Dateien einer neueren `index.html` vorab in einen Zwischen-Cache. Fehlt eine, gilt die installierte Seite. Kein Zeitlimit-Rückgriff auf Dateien einer anderen Version. 404 bei Seiten und Dateien führt zur installierten Fassung. |
+| Ass auf den geplanten Annahmespieler zählte nicht | `evvServeRows` nimmt bei `ACE` die A0-Annahme als Empfänger, `receiverHit` wertet Asse. Asse stehen im Nenner von „Plan prüfen“. |
+| Gleiche Vornamen beim SAMS-Import zusammengelegt | `mergeEvvPlayers` ordnet über den Namen nur eindeutig zu, sonst über die Nummer oder legt den Spieler neu an. Die Vorschau zeigt „Name nicht eindeutig“ mit der Zuordnung. |
+| Installation prüfte nur `version.js` | Installation lädt mit `?v=<Kennzeichen>`, prüft `version.js` und das Kennzeichen in `index.html` und schreibt erst danach den Cache. Eine fehlgeschlagene Installation löscht keinen aktiven Cache mehr. |
+| Spielstände neuerer Versionen | Unbekannte Felder in Spielstand-Kern, Teams, Rallyes, Gegnerdaten und Rahmen bleiben beim Speichern erhalten. Grenze in [docs/UPDATE.md](docs/UPDATE.md). |
+| Nebenbefunde | Plan-Editor ohne inaktive Kaderspieler (außer aufgestellt oder mit Vorgabe). `playerInAnyGame` durchsucht auch `evvQuickScoutV77`. Der Backup-Import behält einen neueren gespeicherten Plan desselben Gegners und fragt vor dem Ersetzen eines älteren. |
+
+Angepasst wurde nur `TEST_V792_ROLLEN.js`: Das Prüfscript lädt einzelne Funktionen aus `app.js` und braucht die neue Hilfsfunktion `fieldEligible` in seiner Liste.
+
 ## Version dev.12.1 · Hallenkorrekturen vom Trainer
 
 | Prüfpunkt | Nachweis |

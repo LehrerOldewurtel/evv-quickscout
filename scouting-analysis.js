@@ -416,7 +416,8 @@
   function evvServeRows(sample) {
     return serveAttempts(sample).filter(serve => serve.side === 'EVV').map(serve => {
       const chain = serve.rally.chain || [];
-      const reception = serve.result === 'IN'
+      // Ein Ass kann mit der A0-Annahme des getroffenen Spielers erfasst sein: dieser ist dann der Empfänger.
+      const reception = ['IN', 'ACE'].includes(serve.result)
         ? chain.find(contact => contact.type === 'Reception' && contact.side === 'Gegner') || null : null;
       const position = Number.isInteger(reception?.position) && reception.position >= 1 && reception.position <= 6 ? reception.position : null;
       const number = String(reception?.player ?? '').match(/^#?([1-9]\d{0,4})$/)?.[1] || null;
@@ -950,7 +951,7 @@
   }
   // Trifft der Aufschlag den geplanten Annahmespieler? true/false, null = nicht feststellbar.
   function receiverHit(row, receiver, numberOf) {
-    if (!receiver || row.result !== 'IN') return null;
+    if (!receiver || !['IN', 'ACE'].includes(row.result)) return null;
     if (receiver.number) {
       const number = row.receiverNumber || (row.receiverId ? numberOf?.(row.receiverId) : null) || null;
       return number ? String(number) === receiver.number : null;

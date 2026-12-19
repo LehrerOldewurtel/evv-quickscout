@@ -61,8 +61,8 @@ const ROLES=["Z","D","AA1","AA2","MB1","MB2"];
 const defaultRoles=()=>({johann:"Z",jens:"D",michael:"AA1",arthur:"AA2",janik:"MB1",dirk:"MB2"});
 function roleOf(id){return id&&id===st.liberoOnCourt&&st.liberoActive?"L":(st.roles||{})[id]||(byId(id)||{}).role||""}
 function roleOptions(selected){return ROLES.map(r=>`<option value="${r}" ${selected===r?"selected":""}>${r}</option>`).join("")}
-function lineupEditor(prefix,ids,roles){return ids.map((id,i)=>`<label>P${i+1}<select id="${prefix}P${i}">${roster.filter(p=>p.role!=="L"&&(!p.inactive||ids.includes(p.id))&&(!st.started||!registeredLiberos("EVV").includes(p.id))).map(p=>`<option value="${p.id}" ${p.id===id?"selected":""}>${esc(nm(p.id))} #${esc(jersey(p.id))}</option>`).join("")}</select><select aria-label="Rolle für Platz ${i+1}" id="${prefix}R${i}">${roleOptions(roles?.[id]||roleOf(id))}</select></label>`).join("")}
-function readLineupEditor(prefix){const ids=[0,1,2,3,4,5].map(i=>$(prefix+"P"+i).value),roles=[0,1,2,3,4,5].map(i=>$(prefix+"R"+i).value);if(ids.some(id=>!byId(id)||byId(id).role==="L"||(st.started&&registeredLiberos("EVV").includes(id)))){toast("Nur verfügbare Feldspieler aufstellen");return null}if(new Set(ids).size!==6||new Set(roles).size!==6||!ROLES.every(r=>roles.includes(r))){toast("Sechs verschiedene Spieler und jede Rolle genau einmal wählen");return null}return {ids,roles:Object.fromEntries(ids.map((id,i)=>[id,roles[i]]))}}
+function lineupEditor(prefix,ids,roles){return ids.map((id,i)=>`<label>P${i+1}<select id="${prefix}P${i}">${roster.filter(p=>(ids.includes(p.id)||fieldEligible(p.id))&&(!p.inactive||ids.includes(p.id))).map(p=>`<option value="${p.id}" ${p.id===id?"selected":""}>${esc(nm(p.id))} #${esc(jersey(p.id))}</option>`).join("")}</select><select aria-label="Rolle für Platz ${i+1}" id="${prefix}R${i}">${roleOptions(roles?.[id]||roleOf(id))}</select></label>`).join("")}
+function readLineupEditor(prefix){const ids=[0,1,2,3,4,5].map(i=>$(prefix+"P"+i).value),roles=[0,1,2,3,4,5].map(i=>$(prefix+"R"+i).value);if(ids.some(id=>!fieldEligible(id))){toast("Nur verfügbare Feldspieler aufstellen");return null}if(new Set(ids).size!==6||new Set(roles).size!==6||!ROLES.every(r=>roles.includes(r))){toast("Sechs verschiedene Spieler und jede Rolle genau einmal wählen");return null}return {ids,roles:Object.fromEntries(ids.map((id,i)=>[id,roles[i]]))}}
 function roleForPosition(pos){const id=st.lineup[pos-1];return id?roleOf(id):""}
 const byId=id=>roster.find(p=>p.id===id), nm=id=>(byId(id)||{name:id}).name;
 let opponent={name:"Gegner",setter:"#",liberos:["#","#"],receivers:["#","#","#","#"]};
@@ -174,6 +174,8 @@ const STORE_KEY=gameEntry?GAME_STORE_PREFIX+gameEntry.id:DEFAULT_STORE_KEY;
 const OPENING_DRAFT_KEY=STORE_KEY+":draft";
 const LEGACY_STORE_KEY="evvQuickScoutV77";
 let invalidLocalSave=false;
+// Felder neben st/opponent aus einer neueren Version: beim Speichern unverändert zurückschreiben.
+let storedExtras={};
 function opponentMatchesEntry(name){
  if(!gameEntry)return true;
  const key=value=>String(value??"").normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ").replace(/^tus[. ]+/, "");
@@ -288,7 +290,8 @@ function teamStates(){
  const replacement=st.liberoActive||st.liberoPendingReturn
   ?{libero:st.liberoOnCourt,replaced:st.liberoReplacedId,pending:st.liberoPendingReturn}:null;
  const players=Object.fromEntries(roster.map(({inactive,...p})=>[p.id,{...p,number:jersey(p.id,false),allowedRoles:p.role.split("/")}]));
- const EVV={players,start:st.setStart?.lineup||st.lineup,startRotation:st.setStart?.rot||st.rot,
+ // Unbekannte Felder einer neueren Version bleiben erhalten (docs/UPDATE.md).
+ const EVV={...(isRecord(st.evvTeamExtra)?st.evvTeamExtra:{}),players,start:st.setStart?.lineup||st.lineup,startRotation:st.setStart?.rot||st.rot,
   lineup:st.lineup,roles:st.roles,rotation:st.rot,liberos:st.liberoIds,replacement,unavailable:st.unavailableLiberos.EVV,
   pairs:st.subPairs,used:st.subUsed,subCount:st.subCount,positions:st.tacticPositions,receivePlans:st.receivePlans};
  const away=st.opponentTeam||readOpponentTeam(null,opponent);
@@ -300,6 +303,7 @@ const teamFields=["lineup","rot","oppRot","roles","opponentTeam","liberoIds","li
 function packMatch(){
  const match={...st,teams:teamStates()};
  for(const field of teamFields)delete match[field];
+ delete match.evvTeamExtra;
  if(st.setStart)match.setStart={serving:st.setStart.serving,roles:st.setStart.roles,confirmed:st.setStart.confirmed};
  return match;
 }
@@ -324,14 +328,19 @@ function unpackMatch(saved){
     !validStoredReplacement(away,!match.serving,[...(away.liberos||[]),...redesignations(match.events,"Gegner")])||
     !BASE_ROSTER.every(({id})=>Object.hasOwn(home.players,id)&&home.players[id]?.id===id))throw Error("Ungültige Teamdaten");
  const {rotation,startRotation,unavailable,positions,...opponentTeam}=away;
+ // Felder, die diese Version im EVV-Teil nicht kennt (neuere Version), unverändert durchreichen.
+ const evvTeamExtra=Object.fromEntries(Object.entries(home).filter(([key])=>!EVV_TEAM_KEYS.has(key)));
  const rep=home.replacement;
  const evvJerseys=Object.fromEntries(roster.filter(({id})=>Object.hasOwn(home.players,id)).map(({id})=>[id,home.players[id].number]));
  if(match.setStart||match.started)match.setStart={...match.setStart,lineup:home.start,rot:home.startRotation,oppRot:startRotation};
  return {...match,lineup:home.lineup,roles:home.roles,rot:home.rotation,oppRot:rotation,opponentTeam,evvJerseys,
   subCount:home.subCount,subPairs:home.pairs,subUsed:home.used,liberoIds:home.liberos,
   liberoActive:!!rep&&!rep.pending,liberoPendingReturn:!!rep?.pending,liberoOnCourt:rep?.libero||"",liberoReplacedId:rep?.replaced||"",
-  unavailableLiberos:{EVV:home.unavailable,Gegner:unavailable},tacticPositions:home.positions,receivePlans:home.receivePlans,opponentPositions:positions};
+  unavailableLiberos:{EVV:home.unavailable,Gegner:unavailable},tacticPositions:home.positions,receivePlans:home.receivePlans,opponentPositions:positions,
+  ...(Object.keys(evvTeamExtra).length?{evvTeamExtra}:{})};
 }
+const EVV_TEAM_KEYS=new Set(["players","start","startRotation","lineup","roles","rotation","liberos","replacement","unavailable",
+ "pairs","used","subCount","positions","receivePlans"]);
 function validateAvailability(match){
  const entries=match.unavailableLiberos;
  for(const event of match.events){
@@ -368,13 +377,37 @@ function saveLocal({replaceStarted=false}={}){
   toast("Dieses Spiel wurde in einem anderen Tab gestartet. Spiel neu laden.");
   return false;
  }
- try{localStorage.setItem(STORE_KEY,JSON.stringify({st:packMatch(),opponent}));return true}
+ try{localStorage.setItem(STORE_KEY,JSON.stringify({...storedExtras,st:packMatch(),opponent}));return true}
  catch(e){toast("Speicher voll: Bitte Backup exportieren");return false}
 }
 const isRecord=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const nonNegativeInteger=value=>Number.isSafeInteger(value)&&value>=0;
 const validRotation=value=>Number.isInteger(value)&&value>=1&&value<=6;
-const validLineup=ids=>Array.isArray(ids)&&ids.length===6&&new Set(ids).size===6&&ids.every(id=>byId(id)&&byId(id).role!=="L");
+// Gespeicherte Aufstellungen prüfen nur Struktur und bekannte Spieler. Ob jemand in diesem Spiel
+// Libero ist, steht in den Libero-Angaben des Spielstands (liberoIds, Neubenennungen), nie in der
+// geräteweiten Kaderrolle. Sonst macht eine spätere Kaderänderung gespeicherte Spiele unlesbar.
+const validLineup=ids=>Array.isArray(ids)&&ids.length===6&&new Set(ids).size===6&&ids.every(id=>byId(id));
+// Auswahl im Aufstellungs- und Wechseldialog: Im laufenden Spiel zählen die gemeldeten Liberos
+// dieses Spiels. Vor dem Spiel ist die Kaderrolle „L“ die Vorbelegung.
+function fieldEligible(id){
+ const player=byId(id);
+ if(!player)return false;
+ return st.started?!registeredLiberos("EVV").includes(id):player.role!=="L";
+}
+// Die Kaderrolle „L“ darf einen Feldspieler des laufenden Spiels nicht zum Libero machen.
+// Betroffene Spieler bekommen für diese Sitzung ihre Rolle aus dem Spielstand oder der festen Liste.
+function guardMatchRoles(savedPlayers=null){
+ if(!st?.started)return;
+ const liberos=new Set(registeredLiberos("EVV"));
+ const inMatch=new Set([...(st.lineup||[]),...(st.setStart?.lineup||[]),...(st.subUsed||[]),...Object.keys(st.subPairs||{})]);
+ for(const id of inMatch){
+  const player=byId(id);
+  if(!player||player.role!=="L"||liberos.has(id))continue;
+  const saved=isRecord(savedPlayers)?savedPlayers[id]?.role:null;
+  const base=BASE_ROSTER.find(entry=>entry.id===id)?.role;
+  player.role=[saved,base].find(role=>typeof role==="string"&&role&&role!=="L")||"";
+ }
+}
 function migratedRoles(lineup,saved){
  const available=new Set(ROLES),roles={};
  for(const id of lineup){
@@ -476,7 +509,7 @@ function validatedMatch(saved){
   match.liberoOnCourt="";match.liberoReplacedId="";match.liberoActive=false;match.liberoPendingReturn=false;
  }
  if(!validateSubState(match.setStart?.lineup||match.lineup,match.lineup,match.subPairs,match.subUsed,match.subCount)||
-    match.subUsed.some(id=>!byId(id)||byId(id).role==="L"))throw Error("Ungültige EVV-Wechseldaten");
+    match.subUsed.some(id=>!byId(id)))throw Error("Ungültige EVV-Wechseldaten");
  for(const key of ["receiveIds","rallyUndo","opponentSketchMarks"]){
   if(!Array.isArray(match[key]))match[key]=[];
  }
@@ -519,6 +552,7 @@ function applySavedMatch(saved,other,savedRoster,confirmImport){
   }
  }
  checkEnd();
+ guardMatchRoles(saved.teams?.EVV?.players);
  if(st.started)syncLiberoRotation();
  return true;
 }
@@ -530,7 +564,9 @@ function loadLocal(){
   if(raw==null)return false;
   const saved=JSON.parse(raw);
   if(!opponentMatchesEntry(saved.opponent?.name))throw Error("Anderer Gegner im verlinkten Spiel");
-  return applySavedMatch(saved.st,saved.opponent??opponent,saved.roster);
+  const loaded=applySavedMatch(saved.st,saved.opponent??opponent,saved.roster);
+  if(loaded){const {st:_,opponent:__,...extras}=saved;storedExtras=extras}
+  return loaded;
  }catch(e){
   invalidLocalSave=raw!=null;
   return false;
@@ -2870,6 +2906,21 @@ function storePlanInLibrary(plan,name){
  library[key]={name:String(name).trim().slice(0,60),plan:api.normalizeTargetPlan(plan),savedAt:new Date().toISOString()};
  try{localStorage.setItem(TARGET_PLAN_STORE,JSON.stringify(library))}catch(error){/* Gerätespeicher voll: Plan bleibt im Spielstand. */}
 }
+// Backup-Import: Einen anderen gespeicherten Plan desselben Gegners nicht stillschweigend ersetzen.
+// Ist der gespeicherte Plan neuer, bleibt er. Sonst wird nachgefragt.
+function importPlanIntoLibrary(plan,name){
+ const api=planApi(),key=api?.targetPlanKey(name);
+ if(!key||api.targetPlanIsEmpty(plan))return false;
+ const entry=readPlanLibrary()[key];
+ if(isRecord(entry)&&isRecord(entry.plan)&&!api.targetPlanIsEmpty(entry.plan)&&api.targetPlanContent(entry.plan)!==api.targetPlanContent(plan)){
+  const time=value=>Date.parse(value)||0;
+  const stored=time(entry.plan.updatedAt)||time(entry.savedAt),incoming=time(api.normalizeTargetPlan(plan).updatedAt);
+  if(stored>incoming){toast(`Neuerer Plan gegen ${entry.name||name} bleibt gespeichert`);return false}
+  if(!confirm(`Für ${entry.name||name} ist schon ein Plan gespeichert. Durch den Plan aus dem Backup ersetzen?`))return false;
+ }
+ storePlanInLibrary(plan,name);
+ return true;
+}
 // Angebot „Plan vom letzten Spiel übernehmen“, wenn für den Gegner ein anderer Plan gespeichert ist.
 function planOffer(name=planOpponentName()){
  const api=planApi(),key=api?.targetPlanKey(name);
@@ -2959,7 +3010,8 @@ function planTargetCells(kind,key,target,plan){
 function targetPlanEditor(){
  const plan=targetPlan(),offer=planOffer();
  const servers=[...st.lineup,...roster.map(player=>player.id).filter(id=>!st.lineup.includes(id))]
-  .filter(id=>byId(id)&&byId(id).role!=="L"&&!(st.liberoIds||[]).includes(id));
+  // Inaktive Kaderspieler nur, wenn sie aufgestellt sind oder schon eine Vorgabe haben.
+  .filter(id=>byId(id)&&fieldEligible(id)&&!(st.liberoIds||[]).includes(id)&&(!byId(id).inactive||st.lineup.includes(id)||plan.servers?.[id]));
  const rotationRows=[1,2,3,4,5,6].map(rotation=>`<tr${st.started&&rotation===st.oppRot?' class="currentRow"':""}><th scope="row">Gegner-R${rotation}</th>${planTargetCells("rot",rotation,plan.rotations[rotation],plan)}</tr>`).join("");
  const serverRows=servers.map(id=>`<tr${st.started&&st.serving&&id===currentServerId()?' class="currentRow"':""}><th scope="row">${esc(evvServerLabel(id))}${st.lineup.includes(id)?"":' <small>Bank</small>'}</th>${planTargetCells("srv",id,plan.servers[id],plan)}</tr>`).join("");
  const general=attackTargetZone();
@@ -3725,7 +3777,7 @@ function courtPicker(){nineZonePicker("KILL",pendingMark)}
 function canRecordBetweenRallies(){return st.started&&!st.setEnded&&!st.matchEnded&&view==="live"&&!draft.step&&!pendingMark}
 function validateSub(out,inn){
  if(!canRecordBetweenRallies())return "Wechsel nur zwischen Rallyes im laufenden Satz";
- if(!st.lineup.includes(out)||st.lineup.includes(inn)||!byId(inn)||byId(inn).role==="L"||registeredLiberos("EVV").includes(inn))return "Spieler nicht verfügbar";
+ if(!st.lineup.includes(out)||st.lineup.includes(inn)||!fieldEligible(inn))return "Spieler nicht verfügbar";
  if((st.liberoActive||st.liberoPendingReturn)&&out===st.liberoReplacedId)return "Zuerst die Rückkehr des Feldspielers im Libero-Planer erfassen";
  if(st.subCount>=6)return "Sechs reguläre Wechsel erreicht";
  const starters=(st.setStart&&st.setStart.lineup)||st.lineup;
@@ -4334,6 +4386,7 @@ function simpleRole(role){return KADER_API?.normalizeRole(role)||""}
 function storeKader(next){
  kader=KADER_API.saveKader(kaderStorage(),next);
  applyKaderToRoster();
+ guardMatchRoles();
  syncKaderNumbersIntoGame();
  return kader;
 }
@@ -4480,7 +4533,8 @@ function playerInAnyGame(id){
  try{
   for(let i=0;i<localStorage.length;i++){
    const key=localStorage.key(i);
-   if(key?.startsWith(DEFAULT_STORE_KEY)&&localStorage.getItem(key)?.includes(`"${id}"`))return true;
+   // Auch der Legacy-Schlüssel evvQuickScoutV77 kann ein Spiel mit diesem Spieler enthalten.
+   if((key?.startsWith(DEFAULT_STORE_KEY)||key===LEGACY_STORE_KEY)&&localStorage.getItem(key)?.includes(`"${id}"`))return true;
   }
  }catch(error){return true}
  return roster.some(player=>player.id===id)&&(st.lineup.includes(id)||JSON.stringify(st).includes(`"${id}"`));
@@ -4517,10 +4571,17 @@ function renderKaderPreview(){
  const formats={"sams-layout":"SAMS-Spielbericht (Spaltenlayout)",sams:"SAMS-Spielbericht",liste:"Liste"};
  box.innerHTML=`<p class="small">Erkannt: ${esc(formats[parsed.format]||parsed.format)} · ${parsed.teams.length} ${parsed.teams.length===1?"Liste":"Mannschaften"}</p>${parsed.warnings.map(text=>`<p class="kader-warning" role="status">${esc(text)}</p>`).join("")}
   ${parsed.teams.map((team,t)=>`<section class="kader-preview" data-kader-preview="${t}"><h3>${team.side?`Team ${esc(team.side)} · `:""}${esc(team.name)} <span class="small">(${team.players.length} Spieler, ${team.players.filter(p=>p.libero).length} Libero)</span></h3>
+   ${kaderAmbiguityNote(team,defaultTarget(team,t))}
    <div class="grid2"><label>Übernehmen in<select id="kaderTarget${t}"><option value="EVV"${defaultTarget(team,t)==="EVV"?" selected":""}>EVV-Kader</option><option value="Gegner"${defaultTarget(team,t)==="Gegner"?" selected":""}>Gegnerkader</option><option value=""${defaultTarget(team,t)===""?" selected":""}>Nicht übernehmen</option></select></label><label>Verein (Gegner)<input id="kaderTargetClub${t}" maxlength="60" value="${esc(team.side||parsed.teams.length>1?team.name:(kader.clubs[kaderView.club]?.name||team.name))}"></label></div>
    <div class="kader-table-wrap"><table class="kader-table"><thead><tr><th>✓</th><th>Nr.</th><th>Name</th><th>Libero</th><th>Rolle</th></tr></thead><tbody>${team.players.map((player,i)=>`<tr><td><input type="checkbox" id="kp${t}-${i}-take" aria-label="Übernehmen"${parsed.teams.length===1&&!team.side&&parsed.warnings.some(w=>w.includes("gemischt"))?"":" checked"}></td><td>${esc(player.number)}${player.captain?' <span class="small">C</span>':""}</td><td><input id="kp${t}-${i}-name" aria-label="Name" maxlength="45" value="${esc(player.name)}"><span class="tiny">${esc(player.fullName)}</span></td><td><input type="checkbox" id="kp${t}-${i}-libero" aria-label="Libero"${player.libero?" checked":""}></td><td>${kaderRoleSelect(`kp${t}-${i}-role`,player.libero?"L":player.role)}</td></tr>`).join("")}</tbody></table></div></section>`).join("")}
   ${parsed.teams.length?'<p id="kaderImportError" role="alert" class="small"></p><button type="button" id="kaderImport" class="primary">Übernehmen</button>':""}`;
  if($("kaderImport"))$("kaderImport").onclick=importParsedKader;
+}
+// Vorschau: mehrdeutige Namen (z. B. gleiche Vornamen) werden über die Nummer oder neu zugeordnet.
+function kaderAmbiguityNote(team,target){
+ if(target!=="EVV")return "";
+ const list=KADER_API.mergeEvvPlayers(evvKaderRows(),team.players).report.ambiguous||[];
+ return list.length?`<p class="kader-warning" role="status" data-kader-ambiguous>Name nicht eindeutig: ${list.map(esc).join(" · ")}</p>`:"";
 }
 function importParsedKader(){
  const parsed=kaderView.parsed;
@@ -4536,7 +4597,7 @@ function importParsedKader(){
    const merged=KADER_API.mergeEvvPlayers(evvKaderRows(),players);
    if(merged.conflict){$("kaderImportError").textContent=`${merged.conflict} Bitte im EVV-Kader zuerst ändern.`;return}
    next.evv=merged.players.map(({id,number,name,role,active})=>({id,number,name,role,active}));
-   messages.push(`EVV: ${merged.report.added.length} neu, ${merged.report.updated.length} aktualisiert`);
+   messages.push(`EVV: ${merged.report.added.length} neu, ${merged.report.updated.length} aktualisiert${merged.report.ambiguous?.length?`, ${merged.report.ambiguous.length} mit mehrdeutigem Namen`:""}`);
    if(!lastTarget)lastTarget={team:"EVV"};
   }else{
    const name=$("kaderTargetClub"+t).value.trim()||team.name;
@@ -4741,7 +4802,7 @@ function importData(){
  if(gameEntry)$("oppName").value=opponent.name;
  draft={};clearDraftHistory();pendingMark=null;view="live";tab="rally";setupUI({restoreDraft:false});$("setup").classList.toggle("hidden",!!st.started);render(false);
  if(saveLocal({replaceStarted:true})){clearOpeningDraft();toast("Backup importiert")}
- if(st.targetPlan)storePlanInLibrary(st.targetPlan,opponent.name);
+ if(st.targetPlan)importPlanIntoLibrary(st.targetPlan,opponent.name);
  openLinkedSet();
  }catch(e){toast("Import fehlgeschlagen: "+e.message)}};input.click();
 }
@@ -4753,7 +4814,7 @@ function newMatch(){
  if(!invalidLocalSave)$("nmExport").onclick=exportData;
  $("nmCancel").onclick=closeModal;
  $("nmConfirm").onclick=()=>{
-  invalidLocalSave=false;st=freshWithPreferences();tacticsSelection={rotation:null,phase:"k1-pre",lane:"IV"};
+  invalidLocalSave=false;storedExtras={};st=freshWithPreferences();tacticsSelection={rotation:null,phase:"k1-pre",lane:"IV"};
   opponent={name:"Gegner",setter:"#",liberos:["#","#"],receivers:["#","#","#","#"]};setUpLinkedGame();
   draft={};draftHistory=[];pendingMark=null;tab="rally";view="live";closeModal();$("setup").classList.remove("hidden");
   $("oppName").value=opponent.name;
