@@ -405,6 +405,9 @@ function validatedMatch(saved){
  match.evvJerseys=validatedEvvJerseys(id=>match.evvJerseys?.[id]);
  match.defenseMap=normalizedDefenseMaps(saved.defenseMap);
  match.attackTargetZone=Number.isInteger(saved.attackTargetZone)&&saved.attackTargetZone>=1&&saved.attackTargetZone<=9?saved.attackTargetZone:5;
+ // dev.13: Plan-Vorgaben nur übernehmen, wenn vorhanden; alte Spielstände bleiben ohne Feld.
+ if(isRecord(saved.targetPlan))match.targetPlan=globalThis.EVV_MATCHPLAN?.normalizeTargetPlan?.(saved.targetPlan)||clone(saved.targetPlan);
+ else delete match.targetPlan;
  if(![match.e,match.o].every(nonNegativeInteger)||!Number.isInteger(match.set)||match.set<1||match.set>5||
     !validRotation(match.rot)||!validRotation(match.oppRot)||typeof match.serving!=="boolean"||typeof match.started!=="boolean")throw Error("Ungültiger Spielstand oder Aufschlagzustand");
  if(match.recordedFromSet!=null&&(![1,2].includes(match.recordedFromSet)||match.recordedFromSet>match.set))throw Error("Ungültiger Einstiegssatz");
@@ -1125,6 +1128,22 @@ function setupUI({allowSchmidtProposal=false,restoreDraft=true}={}){
  const jerseys=$("editEvvJerseysSetup");
  if(jerseys)jerseys.onclick=()=>editEvvJerseys();
  setupOpeningLineups(openingDraft,allowSchmidtProposal);
+ renderSetupPlanOffer();
+}
+// dev.13: In der Spieleinrichtung den gespeicherten Plan für denselben Gegner anbieten.
+function renderSetupPlanOffer(){
+ const name=$("oppName"),existing=document.querySelector?.("#setupPlanOffer");
+ if(!name?.closest||st.started){existing?.remove?.();return}
+ let box=existing;
+ if(!box){
+  box=document.createElement("div");box.id="setupPlanOffer";box.className="planOffer";
+  (name.closest("label")||name).insertAdjacentElement("afterend",box);
+  name.addEventListener("input",renderSetupPlanOffer);
+ }
+ const offer=planOffer(String(name.value??""));
+ box.hidden=!offer;
+ box.innerHTML=offer?`<p>Plan vom ${esc(new Date(offer.savedAt).toLocaleDateString("de-DE"))} gegen ${esc(offer.name)} gespeichert.</p><button type="button" id="setupPlanAdopt">Plan vom letzten Spiel übernehmen</button>`:"";
+ if(offer)$("setupPlanAdopt").onclick=()=>{if(adoptPlanOffer())renderSetupPlanOffer()};
 }
 
 function editEvvJerseys(selected){
@@ -1179,6 +1198,8 @@ function start(serv){
  st=freshWithPreferences();
  // Abwehrpositionen und Angriffs-Zielzone aus dem Setup gelten für dieses Spiel.
  st.defenseMap=normalizedDefenseMaps(previousState.defenseMap);st.attackTargetZone=previousState.attackTargetZone||5;
+ // dev.13: Vor dem Spiel angelegter Plan gilt für dieses Spiel.
+ if(previousState.targetPlan)st.targetPlan=clone(previousState.targetPlan);
  if(!configureLiberoSlots(slots,names)){st=previousState;return false}
  if(openingDraftJerseys!==null)st.evvJerseys=openingDraftJerseys;
  st.lineup=picked.ids;st.roles=picked.roles;
@@ -1588,7 +1609,7 @@ function plannedServeTargetId(number=st.matchplan?.serveTargetNumber){
 }
 
 function matchplanView(){
- $("flow").innerHTML=`<h2>Matchplan</h2>${st.started?`<section id="matchplanServePlan">${servePlanReport(st.rallies,{scopeLabel:`laufender Satz ${st.set}`})}</section><section id="matchplanAttack"><h2>Unser Angriff · Zielzone</h2>${attackTargetSelect()}<p class="servePlanHint" id="matchplanAttackTarget">${attackTargetLine(st.rallies,{label:`laufender Satz ${st.set}`})}</p>${defenseWeakLine(st.rallies)?`<p class="servePlanHint neutral" id="matchplanDefenseWeak">${defenseWeakLine(st.rallies,{label:`laufender Satz ${st.set}`})}</p>`:""}</section>`:""}<div id="matchplanEditor"></div>`;
+ $("flow").innerHTML=`<h2>Matchplan</h2>${targetPlanEditor()}${st.started?`<section id="planCompliance">${planComplianceReport(allRallies(),{scopeLabel:"Match"})}</section><section id="matchplanServePlan">${servePlanReport(st.rallies,{scopeLabel:`laufender Satz ${st.set}`})}</section><section id="matchplanAttack"><h2>Unser Angriff · Zielzone</h2>${attackTargetSelect()}<p class="servePlanHint" id="matchplanAttackTarget">${attackTargetLine(st.rallies,{label:`laufender Satz ${st.set}`})}</p>${defenseWeakLine(st.rallies)?`<p class="servePlanHint neutral" id="matchplanDefenseWeak">${defenseWeakLine(st.rallies,{label:`laufender Satz ${st.set}`})}</p>`:""}</section>`:""}<div id="matchplanEditor"></div>`;
  globalThis.EVV_MATCHPLAN?.mount($("matchplanEditor"),{
   ...matchplanContext(),
   focus:matchplanFocus,
@@ -1597,6 +1618,7 @@ function matchplanView(){
  matchplanFocus=null;
  const target=$("attackTargetZone");
  if(target)target.onchange=()=>{st.attackTargetZone=Number(target.value);saveLocal();matchplanView();toast(`Angriffs-Zielzone ${st.attackTargetZone}`)};
+ bindTargetPlanEditor();
 }
 
 function renderLiveContext(){
@@ -2265,7 +2287,7 @@ function rally(){
   $("flow").innerHTML=`<div class="sectionTitle liveStepHead"><div class="liveStepTitle"><h2>K1 · Annahme</h2>${k1Context()}</div>${B("Annahme anpassen","receptionPlanner","liveStepTool")}</div><div class="receptionGrid k1Receivers">${rows}</div>
   <div class="grid3 opponentServeOutcome">${B("Gegner-Ass","opponentServeAce","bad")}${B("Gegner · Aus","opponentServeError|OUT","good")}${B("Gegner · Netz","opponentServeError|NET","good")}</div>${opponentServeDetails()}${quickPoints}${rallyTools}`;
  } else {
-  $("flow").innerHTML=`<h2>K2 · Aufschlag · ${esc(currentServer())}</h2>${servePlanHint(st.oppRot)}<div class="grid4">${B("Im Spiel","serve|IN","blue")}${B("Ass","serve|ACE","good")}${B("Aus","serve|OUT","bad")}${B("Netz","serve|NET","bad")}</div>${quickPoints}${rallyTools}`;
+  $("flow").innerHTML=`<h2>K2 · Aufschlag · ${esc(currentServer())}</h2>${planLiveLine()}${servePlanHint(st.oppRot,{compact:!!resolvePlan(st.oppRot,currentServerId())})}<div class="grid4">${B("Im Spiel","serve|IN","blue")}${B("Ass","serve|ACE","good")}${B("Aus","serve|OUT","bad")}${B("Netz","serve|NET","bad")}</div>${quickPoints}${rallyTools}`;
  }
  bindActs()
 }
@@ -2786,6 +2808,190 @@ function servePlanReport(rallies,{set=null,title="Unser Aufschlag · Gegner-Anna
  <div class="tableScroll"><table class="statsTable servePlanTable"><thead><tr><th>Gegner</th><th>Aufschläge</th><th>Druck</th><th>Breakpoint</th><th>Empfänger · Druck</th><th>Bestes Ziel</th><th>Meiden</th></tr></thead><tbody>${rows}</tbody></table></div>
  ${gaps?`<p class="small">Fehlende Angaben: ${gaps}. Je vollständiger Empfänger und Zone erfasst sind, desto genauer die Empfehlung.</p>`:""}`;
 }
+// ---------------------------------------------------------------------------
+// dev.13: Matchplan mit Soll-Vorgaben vor dem Spiel und Soll/Ist im Spiel.
+// Datenformat und Vorrangregel: siehe resolveServePlan in matchplan.js.
+// Gespeichert am Spielstand (st.targetPlan, damit auch im JSON-Export) und je Gegnername
+// im Gerätespeicher (TARGET_PLAN_STORE) für das nächste Spiel gegen denselben Gegner.
+const TARGET_PLAN_STORE="qs.targetPlans.v1";
+const planApi=()=>globalThis.EVV_MATCHPLAN;
+function targetPlan(){return planApi()?.normalizeTargetPlan(st.targetPlan)||{version:1,rotations:{},servers:{},attackZones:{},numbers:[],updatedAt:null}}
+function planOpponentName(){return st.started?opponent.name:(String($("oppName")?.value??"").trim()||opponent.name)}
+function readPlanLibrary(){
+ try{const value=JSON.parse(localStorage.getItem(TARGET_PLAN_STORE)||"{}");return isRecord(value)?value:{}}catch(error){return {}}
+}
+function storePlanInLibrary(plan,name){
+ const api=planApi(),key=api?.targetPlanKey(name);
+ if(!key||api.targetPlanIsEmpty(plan))return;
+ const library=readPlanLibrary();
+ library[key]={name:String(name).trim().slice(0,60),plan:api.normalizeTargetPlan(plan),savedAt:new Date().toISOString()};
+ try{localStorage.setItem(TARGET_PLAN_STORE,JSON.stringify(library))}catch(error){/* Gerätespeicher voll: Plan bleibt im Spielstand. */}
+}
+// Angebot „Plan vom letzten Spiel übernehmen“, wenn für den Gegner ein anderer Plan gespeichert ist.
+function planOffer(name=planOpponentName()){
+ const api=planApi(),key=api?.targetPlanKey(name);
+ const entry=key&&readPlanLibrary()[key];
+ if(!entry||!isRecord(entry.plan)||api.targetPlanIsEmpty(entry.plan))return null;
+ return api.targetPlanContent(entry.plan)===api.targetPlanContent(st.targetPlan)?null:entry;
+}
+function adoptPlanOffer(){
+ const entry=planOffer();
+ if(!entry)return false;
+ if(!planApi().targetPlanIsEmpty(st.targetPlan)&&!confirm("Den aktuellen Plan durch den Plan vom letzten Spiel ersetzen?"))return false;
+ st.targetPlan={...planApi().normalizeTargetPlan(entry.plan),updatedAt:new Date().toISOString()};
+ saveLocal();toast("Plan vom letzten Spiel übernommen");
+ return true;
+}
+function updateTargetPlan(change){
+ const plan=targetPlan();
+ change(plan);
+ plan.updatedAt=new Date().toISOString();
+ st.targetPlan=planApi().normalizeTargetPlan(plan);
+ saveLocal();
+ storePlanInLibrary(st.targetPlan,planOpponentName());
+}
+function planNumberOf(id){return st.opponentTeam?.players?.[id]?.number||null}
+function planReceiverLabel(receiver){
+ if(!receiver)return "";
+ if(receiver.position)return `P${receiver.position}`;
+ const player=Object.values(st.opponentTeam?.players||{}).find(entry=>entry.number===receiver.number);
+ return `#${receiver.number}${player?.role&&player.role!=="?"?` ${player.role}`:""}`;
+}
+function planTargetText(target){
+ return [planReceiverLabel(target?.receiver),target?.zone?`Zone ${target.zone}`:"",target?.kind?SERVE_KINDS[target.kind]||target.kind:""].filter(Boolean).join(" · ");
+}
+function resolvePlan(opponentRotation,serverId){return planApi()?.resolveServePlan?.(st.targetPlan,{opponentRotation,serverId})||null}
+// Nächster EVV-Aufschläger: bei eigenem Aufschlag P1, sonst nach dem Sideout der Spieler von P2.
+function nextEvvServerId(){
+ if(st.serving)return currentServerId();
+ const id=playerAtPos(2);
+ return st.liberoIds.includes(id)?st.liberoReplacedId:id;
+}
+function evvServerLabel(id){const number=jersey(id);return [nm(id||""),number&&number!=="?"?`#${number}`:""].filter(Boolean).join(" ")||"Aufschläger offen"}
+function planSourceText(plan){
+ const target=plan.source.target==="rotation"?`Ziel aus Gegner-R${plan.opponentRotation}`:plan.source.target==="server"?"Ziel aus Aufschläger-Standard":"";
+ const kind=plan.source.kind&&plan.source.target!==plan.source.kind?`Art aus ${plan.source.kind==="rotation"?"Gegner-Rotation":"Aufschläger-Standard"}`:"";
+ return [target,kind].filter(Boolean).join(" · ");
+}
+// Live-Zeile beim eigenen Aufschlag (K2): zuerst der Plan, darunter die Daten (servePlanHint).
+function planLiveLine(){
+ const plan=resolvePlan(st.oppRot,currentServerId());
+ if(!plan)return "";
+ const stats=globalThis.EVV_SCOUTING?.serveTargetStats?.(allRallies(),plan,{numberOf:planNumberOf});
+ const who=plan.receiver?planReceiverLabel(plan.receiver):plan.zone?`Zone ${plan.zone}`:"";
+ let note="";
+ if(stats?.check)note=` · <strong class="planCheck">Plan prüfen</strong>: ${esc(who)} ${stats.perfect}/${stats.rated} A3, Druck ${stats.pressure}/${stats.rated} · Match`;
+ else if(stats?.rated)note=` · Ziel bisher Druck ${stats.pressure}/${stats.rated}, A3 ${stats.perfect}/${stats.rated}${sampleMark(stats.rated)}`;
+ const source=planSourceText(plan);
+ return `<p class="servePlanHint planLine${stats?.check?" planCheckLine":""}" id="livePlanLine" data-plan-check="${stats?.check?"1":"0"}"><b>Plan: ${esc(planTargetText(plan))}</b>${source?` <small>(${esc(source)})</small>`:""}${note}</p>`;
+}
+function planTimeoutLine(){
+ const server=nextEvvServerId(),plan=resolvePlan(st.oppRot,server);
+ const head=`<b>Plan jetzt</b> · Gegner R${st.oppRot} · ${st.serving?"Aufschlag":"nächster Aufschlag"} ${esc(evvServerLabel(server))}`;
+ if(!plan)return `${head}: kein Plan · unter Matchplan festlegen`;
+ const done=globalThis.EVV_SCOUTING?.servePlanCompliance?.(st.rallies,{resolve:target=>resolvePlan(target.opponentRotation,target.serverId),numberOf:planNumberOf});
+ const row=done?.rotations?.[st.oppRot-1];
+ const known=row?row.hit+row.miss:0;
+ const stats=globalThis.EVV_SCOUTING?.serveTargetStats?.(allRallies(),plan,{numberOf:planNumberOf});
+ return `${head}: ${esc(planTargetText(plan))}${row?.planned?` · R${st.oppRot} aufs Ziel ${row.hit}/${known}${row.unknown?` (${row.unknown} ohne Angabe)`:""}`:""}${stats?.check?' · <strong class="planCheck">Plan prüfen</strong>':""}`;
+}
+// Editor im Matchplan (vor und während des Spiels).
+const PLAN_ROUTE_LABELS={IV:"IV",III:"III",II:"II",I:"I",PIPE:"Pipe"};
+function planReceiverOptions(selected,plan){
+ const numbers=new Set([...plan.numbers,...Object.values(st.opponentTeam?.players||{}).map(player=>player.number).filter(Boolean)]);
+ if(selected?.number)numbers.add(selected.number);
+ const value=selected?.number?`#${selected.number}`:selected?.position?`P${selected.position}`:"";
+ const numberOptions=[...numbers].sort((a,b)=>Number(a)-Number(b)).map(number=>`<option value="#${esc(number)}"${value===`#${number}`?" selected":""}>${esc(planReceiverLabel({number}))}</option>`).join("");
+ const positionOptions=[1,2,3,4,5,6].map(position=>`<option value="P${position}"${value===`P${position}`?" selected":""}>P${position} (Regelplatz)</option>`).join("");
+ return `<option value="">Spieler offen</option>${numberOptions?`<optgroup label="Gegnernummer">${numberOptions}</optgroup>`:""}<optgroup label="Regelplatz">${positionOptions}</optgroup>`;
+}
+const planZoneOptions=(selected,empty="Zone offen")=>`<option value="">${empty}</option>${Array.from({length:9},(_,index)=>`<option value="${index+1}"${selected===index+1?" selected":""}>Zone ${index+1} · ${ZONE_NAMES[index+1]}</option>`).join("")}`;
+const planKindOptions=selected=>`<option value="">Art offen</option>${Object.entries(SERVE_KINDS).map(([key,label])=>`<option value="${key}"${selected===key?" selected":""}>${label}</option>`).join("")}`;
+function planTargetCells(kind,key,target,plan){
+ const label=kind==="rot"?`Gegner-R${key}`:evvServerLabel(key);
+ return `<td><select data-plan="${kind}" data-plan-key="${esc(key)}" data-plan-field="receiver" aria-label="${esc(label)} · Annahmespieler">${planReceiverOptions(target?.receiver,plan)}</select></td>
+  <td><select data-plan="${kind}" data-plan-key="${esc(key)}" data-plan-field="zone" aria-label="${esc(label)} · Zielzone">${planZoneOptions(target?.zone)}</select></td>
+  <td><select data-plan="${kind}" data-plan-key="${esc(key)}" data-plan-field="kind" aria-label="${esc(label)} · Aufschlagart">${planKindOptions(target?.kind)}</select></td>`;
+}
+function targetPlanEditor(){
+ const plan=targetPlan(),offer=planOffer();
+ const servers=[...st.lineup,...roster.map(player=>player.id).filter(id=>!st.lineup.includes(id))]
+  .filter(id=>byId(id)&&byId(id).role!=="L"&&!(st.liberoIds||[]).includes(id));
+ const rotationRows=[1,2,3,4,5,6].map(rotation=>`<tr${st.started&&rotation===st.oppRot?' class="currentRow"':""}><th scope="row">Gegner-R${rotation}</th>${planTargetCells("rot",rotation,plan.rotations[rotation],plan)}</tr>`).join("");
+ const serverRows=servers.map(id=>`<tr${st.started&&st.serving&&id===currentServerId()?' class="currentRow"':""}><th scope="row">${esc(evvServerLabel(id))}${st.lineup.includes(id)?"":' <small>Bank</small>'}</th>${planTargetCells("srv",id,plan.servers[id],plan)}</tr>`).join("");
+ const general=attackTargetZone();
+ const routeSelects=Object.entries(PLAN_ROUTE_LABELS).map(([route,label])=>`<label>Angriffsweg ${label}<select data-plan-route="${route}">${planZoneOptions(plan.attackZones[route]||null,`wie allgemein (Zone ${general})`)}</select></label>`).join("");
+ const offerDate=offer?.savedAt?new Date(offer.savedAt).toLocaleDateString("de-DE"):"";
+ return `<section id="targetPlanEditor" class="targetPlan" aria-labelledby="targetPlanTitle">
+  <h2 id="targetPlanTitle">Plan · Soll-Vorgaben${st.started?"":" vor dem Spiel"}</h2>
+  ${st.started?"":`<p class="small">Gegner: <b>${esc(planOpponentName())}</b>. Der Plan wird je Gegnername auf diesem Gerät gespeichert. <button type="button" id="planBackToSetup">Zurück zur Spieleinrichtung</button></p>`}
+  ${offer?`<div class="planOffer" role="status"><p>Für ${esc(offer.name)} liegt ein Plan vom ${esc(offerDate)} vor.</p><button type="button" id="planAdopt" class="primary">Plan vom letzten Spiel übernehmen</button></div>`:""}
+  <p class="small"><b>Vorrang:</b> Ein Ziel der Gegner-Rotation (Spieler oder Zone) gilt vor dem Standardziel des Aufschlägers. Die Aufschlagart der Rotation gilt vor der Art des Aufschlägers. Zonen im Raster 1–9 wie in der Erfassung (1–3 netznah, 7–9 grundliniennah).</p>
+  <div class="planNumbers"><label>Gegnernummer für die Planung<input id="planNumberInput" type="text" inputmode="numeric" pattern="[0-9]{1,5}" placeholder="z. B. 26"></label><button type="button" id="planNumberAdd">Nummer hinzufügen</button>
+   <p class="small">${plan.numbers.length?`Geplante Nummern: ${plan.numbers.map(number=>`#${esc(number)}`).join(", ")}`:"Noch keine Nummern eingetragen. Gegnerspieler aus der Aufstellung erscheinen automatisch."}</p></div>
+  <h3>Aufschlagziel je Gegner-Rotation</h3>
+  <div class="tableScroll"><table class="statsTable planTable" data-plan-table="rotation"><thead><tr><th>Rotation</th><th>Annahmespieler</th><th>Zielzone</th><th>Aufschlagart</th></tr></thead><tbody>${rotationRows}</tbody></table></div>
+  <h3>Plan je EVV-Aufschläger <small>(Standard, wenn die Rotation kein Ziel hat)</small></h3>
+  <div class="tableScroll"><table class="statsTable planTable" data-plan-table="server"><thead><tr><th>Aufschläger</th><th>Standard-Spieler</th><th>Standard-Zone</th><th>Aufschlagart</th></tr></thead><tbody>${serverRows}</tbody></table></div>
+  <h3>Unser Angriff · Zielzone je Weg</h3>
+  <div class="planRoutes">${st.started?"":attackTargetSelect()}${routeSelects}</div>
+  <p class="small" role="status" id="targetPlanStatus"></p>
+ </section>`;
+}
+function bindTargetPlanEditor(){
+ const status=text=>{const element=$("targetPlanStatus");if(element)element.textContent=text};
+ document.querySelectorAll("[data-plan]").forEach(select=>select.onchange=()=>{
+  const {plan:kind,planKey:key,planField:field}=select.dataset;
+  updateTargetPlan(plan=>{
+   const group=kind==="rot"?plan.rotations:plan.servers;
+   const target={receiver:null,zone:null,kind:null,...(group[key]||{})};
+   target[field]=field==="zone"?(Number(select.value)||null):field==="receiver"?(select.value||null):(select.value||null);
+   group[key]=target;
+  });
+  status("Plan gespeichert.");renderLiveContext();
+ });
+ document.querySelectorAll("[data-plan-route]").forEach(select=>select.onchange=()=>{
+  updateTargetPlan(plan=>{plan.attackZones[select.dataset.planRoute]=Number(select.value)||null});
+  status("Plan gespeichert.");
+ });
+ const add=$("planNumberAdd");
+ if(add)add.onclick=()=>{
+  const value=String($("planNumberInput").value||"").replace(/^#/,"").trim();
+  if(!/^\d{1,5}$/.test(value)||Number(value)===0)return toast("Gültige Gegnernummer eingeben");
+  updateTargetPlan(plan=>{plan.numbers.push(String(Number(value)))});
+  matchplanView();$("planNumberInput")?.focus();
+ };
+ if($("planAdopt"))$("planAdopt").onclick=()=>{if(adoptPlanOffer())matchplanView()};
+ if($("planBackToSetup"))$("planBackToSetup").onclick=()=>{tab="rally";render(false);$("setup")?.scrollIntoView?.()};
+}
+// Soll/Ist: Aufschläge auf das geplante Ziel und Angriffe in die geplante Zielzone.
+function planComplianceReport(rallies,{scopeLabel=""}={}){
+ const scouting=globalThis.EVV_SCOUTING;
+ if(!scouting?.servePlanCompliance)return "";
+ const title=`Matchplan · Soll/Ist${scopeLabel?` · ${esc(scopeLabel)}`:""}`;
+ if(planApi()?.targetPlanIsEmpty(st.targetPlan))return `<h2>${title}</h2><p>Noch kein Plan festgelegt. Unter <b>Matchplan → Plan · Soll-Vorgaben</b> Aufschlagziele und Angriffszonen eintragen.</p>`;
+ const serve=scouting.servePlanCompliance(rallies,{resolve:target=>resolvePlan(target.opponentRotation,target.serverId),numberOf:planNumberOf});
+ const attack=scouting.attackPlanCompliance(rallies,{targetZone:attackTargetZone(),routeZones:targetPlan().attackZones});
+ const result=r=>`Druck ${ratioText(r.pressure,r.rated)} · Breakpoint ${ratioText(r.breakpoints,r.decided)}`;
+ const cells=row=>{
+  const known=row.hit+row.miss;
+  return `<td>${row.planned}/${row.serves}</td><td>${ratioText(row.hit,known)}${row.unknown?` <small>${row.unknown} ohne Angabe</small>`:""}</td><td>${row.errors}</td><td>${row.hit?result(row.hitResult):"–"}</td><td>${row.miss?result(row.missResult):"–"}</td><td>${row.kind.planned?`${row.kind.hit}/${row.kind.known}${row.kind.planned>row.kind.known?` <small>${row.kind.planned-row.kind.known} offen</small>`:""}`:"–"}</td>`;
+ };
+ const plan=targetPlan();
+ const head=`<th>Mit Plan / Aufschläge</th><th>Aufs Ziel</th><th>Fehler</th><th>Ergebnis bei Treffer</th><th>Ergebnis bei Abweichung</th><th>Art wie geplant</th>`;
+ const rotationRows=serve.rotations.filter(row=>row.serves||plan.rotations[row.rotation]).map(row=>`<tr${st.started&&row.rotation===st.oppRot?' class="currentRow"':""}><th scope="row">Gegner-R${row.rotation}${sampleMark(row.planned)}<br><small>${esc(planTargetText(plan.rotations[row.rotation])||"Ziel aus Aufschläger-Standard")}</small></th>${cells(row)}</tr>`).join("");
+ const serverRows=serve.servers.map(row=>`<tr><th scope="row">${esc(evvServerLabel(row.playerId))}${sampleMark(row.planned)}<br><small>${esc(planTargetText(plan.servers[row.playerId])||"kein Standard")}</small></th>${cells(row)}</tr>`).join("");
+ const known=serve.hit+serve.miss;
+ const gaps=[serve.unplanned?`${serve.unplanned} Aufschläge ohne Planziel`:"",serve.unknown?`${serve.unknown} ohne Empfänger bzw. Zone`:"",serve.unknownRotation?`${serve.unknownRotation} ohne Gegner-Rotation`:""].filter(Boolean).join(" · ");
+ const routeRows=attack.routes.map(row=>`<tr><th scope="row">${esc(ATTACK_ROUTE_NAMES[row.route]||row.route)} → Zone ${row.zone}${row.planned?"":' <small>allgemein</small>'}${sampleMark(row.withZone)}</th><td>${row.total}</td><td>${ratioText(row.hit,row.withZone)}</td><td>${row.kill}</td><td>${row.pressure}</td><td>${row.easy}</td><td>${row.missKill}</td></tr>`).join("");
+ return `<h2>${title}</h2>
+ <p class="small">Aufs Ziel = Aufschlag auf den geplanten Annahmespieler (wenn erfasst), sonst in die geplante Zone. Nenner ohne Aufschläge ohne Angabe und ohne Fehler. Druck = Ass oder A0/A1. Ausgewertet mit dem aktuell gespeicherten Plan. ·n = kleine Stichprobe unter ${smallSampleLimit()}.</p>
+ <div class="statCards"><div class="statCard" data-plan-card="serve"><span>Aufschlag aufs Ziel</span><b>${pct(serve.hit,known)}</b><small>${serve.hit}/${known} · ${serve.planned} mit Plan</small></div><div class="statCard"><span>Druck bei Treffer</span><b>${pct(serve.hitResult.pressure,serve.hitResult.rated)}</b><small>${serve.hitResult.pressure}/${serve.hitResult.rated} · Abweichung ${serve.missResult.pressure}/${serve.missResult.rated}</small></div><div class="statCard"><span>Breakpoint bei Treffer</span><b>${pct(serve.hitResult.breakpoints,serve.hitResult.decided)}</b><small>${serve.hitResult.breakpoints}/${serve.hitResult.decided} · Abweichung ${serve.missResult.breakpoints}/${serve.missResult.decided}</small></div><div class="statCard" data-plan-card="attack"><span>Angriff in Zielzone</span><b>${pct(attack.hit,attack.withZone)}</b><small>${attack.hit}/${attack.withZone} mit Zone · ${attack.kill} Kill${attack.kill===1?"":"s"}</small></div></div>
+ ${rotationRows?`<h3>Aufschlag je Gegner-Rotation</h3><div class="tableScroll"><table class="statsTable planTable" data-compliance-table="rotation"><thead><tr><th>Gegner</th>${head}</tr></thead><tbody>${rotationRows}</tbody></table></div>`:""}
+ ${serverRows?`<h3>Aufschlag je EVV-Aufschläger</h3><div class="tableScroll"><table class="statsTable planTable" data-compliance-table="server"><thead><tr><th>Aufschläger</th>${head}</tr></thead><tbody>${serverRows}</tbody></table></div>`:'<p class="small">Noch keine EVV-Aufschläge erfasst.</p>'}
+ ${gaps?`<p class="small" data-plan-gaps>Fehlende Angaben: ${gaps}.</p>`:""}
+ <h3>Angriff · geplante Zielzone</h3>${attack.total?`<div class="tableScroll"><table class="statsTable planTable" data-compliance-table="attack"><thead><tr><th>Weg → Zielzone</th><th>Angriffe</th><th>In Zielzone</th><th>Kills dort</th><th>Druck dort</th><th>Zu einfach dort</th><th>Kills anderswo</th></tr></thead><tbody>${routeRows}</tbody></table></div><p class="small">${attack.missingZone} von ${attack.total} Angriffen ohne Zone.</p>`:'<p class="small">Noch keine EVV-Angriffe mit Ergebnis erfasst.</p>'}`;
+}
 // dev.12: Einheitliche Schwelle für „kleine Stichprobe“ aus scouting-analysis.js
 function smallSampleLimit(){return globalThis.EVV_SCOUTING?.SMALL_SAMPLE||5}
 function sampleMark(n){return n>0&&n<smallSampleLimit()?' <small class="smallSample" title="kleine Stichprobe">·n</small>':""}
@@ -2986,7 +3192,7 @@ function timeoutQuickLines(opponentLeader){
  const landing=globalThis.EVV_SCOUTING?.killZones?.(st.marks,{set:st.set});
  const zone=landing?.zones[0];
  const landingText=zone&&zone.count>=2?` · Punkte landen meist in Zone ${zone.zone} (${ZONE_NAMES[zone.zone]}) ${zone.count}/${landing.total}`:"";
- return `<section id="timeoutQuick" class="timeoutQuick" aria-label="Sofort-Hinweise · laufender Satz ${st.set}"><p data-quick="serve">${serveLine}</p><p data-quick="receive">${receiveLine}</p><p data-quick="attack">${leaderLine}${landingText}</p><p data-quick="target">${attackTargetLine(st.rallies)}</p>${defenseWeakLine(st.rallies)?`<p data-quick="defense">${defenseWeakLine(st.rallies)}</p>`:""}<p class="small">Laufender Satz ${st.set} · ·n = kleine Stichprobe unter ${smallSampleLimit()}</p></section>`;
+ return `<section id="timeoutQuick" class="timeoutQuick" aria-label="Sofort-Hinweise · laufender Satz ${st.set}"><p data-quick="plan">${planTimeoutLine()}</p><p data-quick="serve">${serveLine}</p><p data-quick="receive">${receiveLine}</p><p data-quick="attack">${leaderLine}${landingText}</p><p data-quick="target">${attackTargetLine(st.rallies)}</p>${defenseWeakLine(st.rallies)?`<p data-quick="defense">${defenseWeakLine(st.rallies)}</p>`:""}<p class="small">Laufender Satz ${st.set} · ·n = kleine Stichprobe unter ${smallSampleLimit()}</p></section>`;
 }
 function serveReport(rallies){
  const groups=new Map();
@@ -3383,7 +3589,7 @@ function stats(){
  const receptions=globalThis.EVV_SCOUTING?.receptionAttempts?.(rr)||[];
  const training=trainingSummaryFor(scope);
  const coverage=scope.set===null?matchCoverage(unscoutedFirstSet(),"analysisCoverage"):"";
- $("flow").innerHTML=`<div class="analysisLinks" aria-label="Analysebereiche"><a href="#trainingReport">Training</a><a href="#playerReport">EVV</a><a href="#opponentAttackReport">Gegnerangriff</a><a href="#receivePlanReport">Unsere Annahme</a><a href="#attackPlacementReport">Angriff</a><a href="#defensePositionReport">Abwehrposition</a><a href="#setComparison">Satzvergleich</a><a href="#serveReport">Aufschlag</a><a href="#receptionReport">Annahme</a><a href="#blockReport">Block</a><a href="#scoutingAnalysis">Zuspiel / K3</a></div>
+ $("flow").innerHTML=`<div class="analysisLinks" aria-label="Analysebereiche"><a href="#trainingReport">Training</a><a href="#playerReport">EVV</a><a href="#opponentAttackReport">Gegnerangriff</a><a href="#receivePlanReport">Unsere Annahme</a><a href="#attackPlacementReport">Angriff</a><a href="#defensePositionReport">Abwehrposition</a><a href="#setComparison">Satzvergleich</a><a href="#planComplianceReport">Soll/Ist</a><a href="#serveReport">Aufschlag</a><a href="#receptionReport">Annahme</a><a href="#blockReport">Block</a><a href="#scoutingAnalysis">Zuspiel / K3</a></div>
  ${scopeHeading(scope,"analysisScope")}${coverage}<div class="analysisTools"><label class="analysisDate">Spieldatum<input id="analysisMatchDate" type="date" value="${esc(scope.date)}"></label><button id="analysisImport" type="button">Spielstand importieren</button></div>
  ${renderTrainingReport(scope,training)}
  <section id="receivePlanReport">${receivePlanReport(rr,{title:`Unsere Annahme · K1 je Rotation · ${esc(scope.label)}`,marks:scope.marks})}</section>
@@ -3391,6 +3597,7 @@ function stats(){
  <section id="defensePositionReport">${defensePositionReport(rr,{title:`Abwehr und Annahme nach Position · ${esc(scope.label)}`})}</section>
  <section id="setComparison">${setComparisonReport(allRallies())}</section>
  <section id="playerReport">${fullStatsFrom(rr,label)}</section><section id="opponentAttackReport"><label class="analysisDate"><input id="observedOpponentFormation" type="checkbox"> Nur mit beobachteter Formation</label><div id="opponentAttackData">${opponentAttackReport(rr)}</div></section>
+ <section id="planComplianceReport">${planComplianceReport(rr,{scopeLabel:scope.label})}</section>
  <section id="servePlanReport">${servePlanReport(rr,{scopeLabel:scope.label})}</section><section id="serveReport">${serveReport(rr)}</section><section id="blockReport">${scopeHeading(scope,"blockReportScope")}${blockReport(rr)}</section>
  <section id="receptionReport"><h2>Annahme nach Spieler, Rotation und Regelplatz</h2>${receptionControls(receptions)}<div id="receptionData">${receptionReport(receptions)}</div></section>
  <section id="lossAnalysis"><h2>Wo verlieren wir Punkte?</h2>${unforcedReport(rr)}${lossReport(rr)}</section>
@@ -4089,6 +4296,7 @@ function importData(){
  if(gameEntry)$("oppName").value=opponent.name;
  draft={};clearDraftHistory();pendingMark=null;view="live";tab="rally";setupUI({restoreDraft:false});$("setup").classList.toggle("hidden",!!st.started);render(false);
  if(saveLocal({replaceStarted:true})){clearOpeningDraft();toast("Backup importiert")}
+ if(st.targetPlan)storePlanInLibrary(st.targetPlan,opponent.name);
  openLinkedSet();
  }catch(e){toast("Import fehlgeschlagen: "+e.message)}};input.click();
 }
@@ -4130,6 +4338,7 @@ function printReport(){
  <h1>EVV QuickScout · Spielbericht</h1>${scopeHeading(scope,"printScope")}<p>Version ${APP_VERSION} · Bericht erstellt ${new Date().toLocaleString("de-DE")}</p>
  <h2>Sätze des Spiels</h2>${coverage}<table id="printSetResults"><tr><th>Satz</th><th>EVV</th><th>${esc(opponent.name)}</th><th>Status</th></tr>${sets.map(x=>`<tr><td>${x.set}</td><td>${x.e}</td><td>${x.o}</td><td>${x.status}</td></tr>`).join("")}</table>
  ${renderTrainingReport(scope,trainingSummaryFor(scope),true)}${matchplan}
+ <section id="printPlanCompliance">${planComplianceReport(rr,{scopeLabel:scope.label})}</section>
  <section id="printServePlan">${servePlanReport(rr,{scopeLabel:scope.label})}</section>
  <section id="printReceivePlan">${receivePlanReport(rr,{title:`Unsere Annahme · K1 je Rotation · ${esc(scope.label)}`,print:true,marks:scope.marks})}</section>
  <section id="printAttackPlacement">${attackPlacementReport(rr,{title:`Unser Angriff · Platzierung · ${esc(scope.label)}`})}</section>
@@ -4162,6 +4371,8 @@ function render(persist=true){
  if(tab==="rally")rally();else if(tab==="lineup")lineupView();else if(tab==="opponent")opponentTab();else if(tab==="tactics")tacticsView();else if(tab==="coach")coach();else if(tab==="matchplan")matchplanView();else stats();
  if(liveOptionsOpen&&$("liveOptions"))$("liveOptions").open=true;
  renderLiveContext();
+ // dev.13: Matchplan vor dem Spiel ohne die Spieleinrichtung darüber.
+ document.body?.classList?.toggle("planBeforeGame",!st.started&&tab==="matchplan");
  $("recent").hidden=tab!=="rally";
  if(tab==="rally")recent();
  if($("finishedNew"))$("finishedNew").onclick=newMatch;

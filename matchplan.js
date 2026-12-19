@@ -383,8 +383,121 @@
     section?.focus();
   }
 
+  // ---------------------------------------------------------------------------
+  // dev.13: Soll-Vorgaben vor dem Spiel (Aufschlagziel je Gegner-Rotation,
+  // Plan je EVV-Aufschläger, Angriffszielzone je Angriffsweg).
+  //
+  // Datenformat (st.targetPlan, Version 1):
+  // { version: 1,
+  //   rotations: { "1".."6": { receiver: {number:"26"} | {position:3} | null, zone: 1–9 | null, kind: SERVE_KIND | null } },
+  //   servers:   { "<EVV-Spieler-ID>": { receiver, zone, kind } },
+  //   attackZones: { IV|III|II|I|PIPE: 1–9 | null },
+  //   numbers: ["7", "26"]   // Gegnernummern für die Planung vor dem Spiel
+  //   updatedAt: ISO-Zeit | null }
+  //
+  // Vorrangregel (resolveServePlan): Hat die aktuelle Gegner-Rotation ein Ziel
+  // (Annahmespieler oder Zone), gilt dieses Ziel vollständig; sonst das
+  // Standardziel des Aufschlägers. Die Aufschlagart der Rotation gilt vor der
+  // Aufschlagart des Aufschlägers. Felder werden nicht zwischen beiden Quellen gemischt,
+  // damit Spieler und Zone immer zusammenpassen.
+  const PLAN_SERVE_KINDS = ['stand', 'jumpFloat', 'jumpSpin', 'other'];
+  const PLAN_ROUTES = ['IV', 'III', 'II', 'I', 'PIPE'];
+  const validZone = value => Number.isInteger(value) && value >= 1 && value <= 9 ? value : null;
+
+  function normalizeReceiver(value) {
+    if (value == null || value === '') return null;
+    if (typeof value === 'object') {
+      const number = jerseyNumber(value.number);
+      if (number) return { number };
+      const position = Number(value.position);
+      return Number.isInteger(position) && position >= 1 && position <= 6 ? { position } : null;
+    }
+    const text = String(value).trim();
+    const position = /^P([1-6])$/i.exec(text);
+    if (position) return { position: Number(position[1]) };
+    const number = jerseyNumber(text);
+    return number ? { number } : null;
+  }
+
+  function normalizeTarget(value) {
+    const source = value && typeof value === 'object' ? value : {};
+    return {
+      receiver: normalizeReceiver(source.receiver),
+      zone: validZone(Number(source.zone)),
+      kind: PLAN_SERVE_KINDS.includes(source.kind) ? source.kind : null,
+    };
+  }
+  const targetEmpty = target => !target.receiver && !target.zone && !target.kind;
+
+  function normalizeTargetPlan(plan) {
+    const source = plan && typeof plan === 'object' && !Array.isArray(plan) ? plan : {};
+    const rotations = {};
+    for (const rotation of [1, 2, 3, 4, 5, 6]) {
+      const target = normalizeTarget(source.rotations?.[rotation]);
+      if (!targetEmpty(target)) rotations[rotation] = target;
+    }
+    const servers = {};
+    for (const [id, value] of Object.entries(source.servers && typeof source.servers === 'object' ? source.servers : {})) {
+      if (!id || id.length > 60 || ['__proto__', 'constructor', 'prototype'].includes(id)) continue;
+      const target = normalizeTarget(value);
+      if (!targetEmpty(target)) servers[id] = target;
+    }
+    const attackZones = {};
+    for (const route of PLAN_ROUTES) {
+      const zone = validZone(Number(source.attackZones?.[route]));
+      if (zone) attackZones[route] = zone;
+    }
+    const numbers = [...new Set((Array.isArray(source.numbers) ? source.numbers : []).map(jerseyNumber).filter(Boolean))]
+      .sort((a, b) => Number(a) - Number(b));
+    const updatedAt = typeof source.updatedAt === 'string' && !Number.isNaN(Date.parse(source.updatedAt)) ? source.updatedAt : null;
+    return { version: 1, rotations, servers, attackZones, numbers, updatedAt };
+  }
+
+  // Inhalt ohne Zeitstempel, um Pläne zu vergleichen.
+  function targetPlanContent(plan) {
+    const { rotations, servers, attackZones, numbers } = normalizeTargetPlan(plan);
+    return JSON.stringify({ rotations, servers, attackZones, numbers });
+  }
+
+  function targetPlanIsEmpty(plan) {
+    const normalized = normalizeTargetPlan(plan);
+    return !Object.keys(normalized.rotations).length && !Object.keys(normalized.servers).length &&
+      !Object.keys(normalized.attackZones).length;
+  }
+
+  // Schlüssel für die Wiederverwendung je Gegner: Gegnername ohne Groß-/Kleinschreibung und Mehrfachleerzeichen.
+  function targetPlanKey(name) {
+    const text = String(name ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+    return text && text !== 'gegner' ? text : '';
+  }
+
+  function resolveServePlan(plan, { opponentRotation, serverId } = {}) {
+    const normalized = normalizeTargetPlan(plan);
+    const empty = { receiver: null, zone: null, kind: null };
+    const rotation = normalized.rotations[opponentRotation] || empty;
+    const server = (serverId && normalized.servers[serverId]) || empty;
+    const rotationTarget = Boolean(rotation.receiver || rotation.zone);
+    const serverTarget = Boolean(server.receiver || server.zone);
+    const targetSource = rotationTarget ? 'rotation' : serverTarget ? 'server' : null;
+    const target = rotationTarget ? rotation : serverTarget ? server : empty;
+    const kindSource = rotation.kind ? 'rotation' : server.kind ? 'server' : null;
+    if (!targetSource && !kindSource) return null;
+    return {
+      receiver: target.receiver, zone: target.zone, kind: rotation.kind || server.kind || null,
+      source: { target: targetSource, kind: kindSource }, opponentRotation: opponentRotation ?? null, serverId: serverId ?? null,
+    };
+  }
+
+  // Geplante Angriffszielzone je Weg; ohne Vorgabe gilt die allgemeine Zielzone.
+  function attackZoneFor(plan, route, fallback = 5) {
+    const zone = normalizeTargetPlan(plan).attackZones[route];
+    return zone || validZone(fallback) || 5;
+  }
+
   const api = { mount, mountLive, normalize, parseCurve, scorePacer, rateStatus, startPhase, rotationRates,
-    rallyStart, lossGroups, unforcedErrors, observedServePlan, report };
+    rallyStart, lossGroups, unforcedErrors, observedServePlan, report,
+    PLAN_SERVE_KINDS, PLAN_ROUTES, normalizeReceiver, normalizeTargetPlan, targetPlanContent, targetPlanIsEmpty, targetPlanKey,
+    resolveServePlan, attackZoneFor };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.EVV_MATCHPLAN = api;
 })();

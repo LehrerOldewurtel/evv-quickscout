@@ -411,11 +411,10 @@
 
   // Aufschlag-Matchplan: Wer nimmt beim Gegner in welcher Rotation mit welchem EVV-Aufschlag schlecht an?
   // Druck = Ass oder gegnerische Annahme A0/A1. Breakpoint = EVV gewinnt die Rallye nach eigenem Aufschlag.
-  function servePlan(rallies, { set = null, minSample = SMALL_SAMPLE, minCombo = 2 } = {}) {
-    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
-    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
-    const isRotation = value => Number.isInteger(value) && value >= 1 && value <= 6;
-    const rows = serveAttempts(sample).filter(serve => serve.side === 'EVV').map(serve => {
+  const isRotation = value => Number.isInteger(value) && value >= 1 && value <= 6;
+  // EVV-Aufschläge mit Empfänger, Gegner-Rotation, Druck und Breakpoint (gemeinsam für servePlan und Soll/Ist).
+  function evvServeRows(sample) {
+    return serveAttempts(sample).filter(serve => serve.side === 'EVV').map(serve => {
       const chain = serve.rally.chain || [];
       const reception = serve.result === 'IN'
         ? chain.find(contact => contact.type === 'Reception' && contact.side === 'Gegner') || null : null;
@@ -432,6 +431,12 @@
         breakpoint: ['EVV', 'Gegner'].includes(serve.rally.winner) ? serve.rally.winner === 'EVV' : null,
       };
     });
+  }
+
+  function servePlan(rallies, { set = null, minSample = SMALL_SAMPLE, minCombo = 2 } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const rows = evvServeRows(sample);
     const metrics = list => {
       const inPlay = list.filter(row => row.result !== 'ERROR');
       const rated = inPlay.filter(row => row.quality || row.result === 'ACE');
@@ -833,11 +838,8 @@
   // Unser Angriff: Ergebnis je Angreifer, Weg, Annahmequalität und Platzierung auf der Gegnerseite.
   // Gehaltener Angriff (CONTINUE/BLOCK_TOUCH) + Gegnerabwehr D3/D2 = „zu einfach“, D1/D0 = „Druck“.
   // targetZone = Zielzone im 9er-Raster (Standard 5 = Mitte des Gegnerfelds), im Matchplan einstellbar.
-  function attackPlacement(rallies, { set = null, minSample = SMALL_SAMPLE, targetZone = 5 } = {}) {
-    const goal = Number.isInteger(targetZone) && targetZone >= 1 && targetZone <= 9 ? targetZone : 5;
-    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
-    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
-    const small = total => total > 0 && total < minimum;
+  // Einzelne EVV-Angriffe mit Weg, Herkunft, Ergebnis und Rasterzone (gemeinsam für attackPlacement und Soll/Ist).
+  function placementRows(sample) {
     const rows = [];
     for (const rally of sample) {
       const chain = rally.chain || [];
@@ -875,6 +877,15 @@
         });
       });
     }
+    return rows;
+  }
+
+  function attackPlacement(rallies, { set = null, minSample = SMALL_SAMPLE, targetZone = 5 } = {}) {
+    const goal = Number.isInteger(targetZone) && targetZone >= 1 && targetZone <= 9 ? targetZone : 5;
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const small = total => total > 0 && total < minimum;
+    const rows = placementRows(sample);
     const outcomes = ['kill', 'blockOut', 'pressure', 'easy', 'error', 'blocked', 'open'];
     const stats = list => ({
       total: list.length, ...Object.fromEntries(outcomes.map(name => [name, list.filter(row => row.outcome === name).length])),
@@ -917,7 +928,129 @@
     };
   }
 
-  const api = Object.freeze({ SMALL_SAMPLE, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
+  // ---------------------------------------------------------------------------
+  // dev.13: Soll/Ist für die Plan-Vorgaben des Matchplans.
+  // resolve({ opponentRotation, serverId }) liefert das geplante Ziel { receiver, zone, kind } oder null
+  // (siehe EVV_MATCHPLAN.resolveServePlan). numberOf(playerId) ergänzt fehlende Nummern aus der Gegnerliste.
+  function planBucket() {
+    return {
+      serves: 0, planned: 0, hit: 0, miss: 0, unknown: 0, errors: 0,
+      receiver: { planned: 0, hit: 0, known: 0 }, zone: { planned: 0, hit: 0, known: 0 }, kind: { planned: 0, hit: 0, known: 0 },
+      hitResult: { rated: 0, pressure: 0, aces: 0, breakpoints: 0, decided: 0 },
+      missResult: { rated: 0, pressure: 0, aces: 0, breakpoints: 0, decided: 0 },
+    };
+  }
+  function addResult(result, row) {
+    if (row.result !== 'ERROR' && (row.quality || row.result === 'ACE')) {
+      result.rated++;
+      if (row.pressure) result.pressure++;
+    }
+    if (row.result === 'ACE') result.aces++;
+    if (typeof row.breakpoint === 'boolean') { result.decided++; if (row.breakpoint) result.breakpoints++; }
+  }
+  // Trifft der Aufschlag den geplanten Annahmespieler? true/false, null = nicht feststellbar.
+  function receiverHit(row, receiver, numberOf) {
+    if (!receiver || row.result !== 'IN') return null;
+    if (receiver.number) {
+      const number = row.receiverNumber || (row.receiverId ? numberOf?.(row.receiverId) : null) || null;
+      return number ? String(number) === receiver.number : null;
+    }
+    return row.receiverPosition ? row.receiverPosition === receiver.position : null;
+  }
+  function servePlanCompliance(rallies, { set = null, resolve, numberOf, minSample = SMALL_SAMPLE } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const total = planBucket();
+    const rotations = [1, 2, 3, 4, 5, 6].map(rotation => ({ rotation, ...planBucket() }));
+    const servers = new Map();
+    let unplanned = 0;
+    const serveRows = evvServeRows(sample);
+    for (const row of serveRows) {
+      const plan = typeof resolve === 'function' ? resolve({ opponentRotation: row.opponentRotation, serverId: row.playerId }) : null;
+      const buckets = [total, row.opponentRotation ? rotations[row.opponentRotation - 1] : null];
+      if (row.playerId) {
+        if (!servers.has(row.playerId)) servers.set(row.playerId, { playerId: row.playerId, ...planBucket() });
+        buckets.push(servers.get(row.playerId));
+      }
+      const targeted = Boolean(plan && (plan.receiver || plan.zone));
+      if (!targeted) unplanned++;
+      const receiver = targeted && plan.receiver ? receiverHit(row, plan.receiver, numberOf) : null;
+      const zone = targeted && plan.zone && row.result !== 'ERROR' && row.serveTargetZone ? row.serveTargetZone === plan.zone : null;
+      const kind = plan?.kind && row.serveKind ? row.serveKind === plan.kind : null;
+      // Gesamttreffer: Annahmespieler, wenn geplant und feststellbar, sonst Zone.
+      const overall = !targeted || row.result === 'ERROR' ? null : plan.receiver && receiver !== null ? receiver : plan.zone ? zone : receiver;
+      for (const bucket of buckets.filter(Boolean)) {
+        bucket.serves++;
+        if (plan?.kind) { bucket.kind.planned++; if (kind !== null) { bucket.kind.known++; if (kind) bucket.kind.hit++; } }
+        if (!targeted) continue;
+        bucket.planned++;
+        if (plan.receiver) { bucket.receiver.planned++; if (receiver !== null) { bucket.receiver.known++; if (receiver) bucket.receiver.hit++; } }
+        if (plan.zone) { bucket.zone.planned++; if (zone !== null) { bucket.zone.known++; if (zone) bucket.zone.hit++; } }
+        if (row.result === 'ERROR') { bucket.errors++; continue; }
+        if (overall === true) { bucket.hit++; addResult(bucket.hitResult, row); }
+        else if (overall === false) { bucket.miss++; addResult(bucket.missResult, row); }
+        else bucket.unknown++;
+      }
+    }
+    return {
+      set, minSample: minimum, ...total, unplanned,
+      unknownRotation: serveRows.filter(row => !row.opponentRotation).length,
+      rotations, servers: [...servers.values()].sort((a, b) => b.serves - a.serves),
+    };
+  }
+
+  // Wie nimmt ein (geplantes) Ziel an? Für den Hinweis „Plan prüfen“ im Spiel.
+  // Ziel mit Annahmespieler: alle Aufschläge auf diesen Spieler; sonst alle Aufschläge in die Zone.
+  function serveTargetStats(rallies, target, { set = null, numberOf, minSample = SMALL_SAMPLE } = {}) {
+    if (!target || (!target.receiver && !target.zone)) return null;
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const rows = evvServeRows(sample).filter(row => target.receiver ? receiverHit(row, target.receiver, numberOf) === true
+      : row.result !== 'ERROR' && row.serveTargetZone === target.zone);
+    const rated = rows.filter(row => row.quality || row.result === 'ACE');
+    const perfect = rated.filter(row => row.perfect).length;
+    const pressure = rated.filter(row => row.pressure).length;
+    // „Plan prüfen“: ab Mindeststichprobe mindestens die Hälfte A3 und höchstens jeder fünfte Aufschlag mit Druck.
+    const check = rated.length >= minimum && perfect * 2 >= rated.length && pressure * 5 <= rated.length;
+    return { by: target.receiver ? 'receiver' : 'zone', count: rows.length, rated: rated.length, perfect, pressure, minSample: minimum,
+      smallSample: rated.length < minimum, check };
+  }
+
+  const PLAN_ROUTE_ORDER = ['IV', 'III', 'II', 'I', 'PIPE'];
+  // Angriffe in die geplante Zielzone (je Weg eigene Zone möglich, sonst allgemeine Zielzone).
+  function attackPlanCompliance(rallies, { set = null, targetZone = 5, routeZones = {}, minSample = SMALL_SAMPLE } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const fallback = Number.isInteger(targetZone) && targetZone >= 1 && targetZone <= 9 ? targetZone : 5;
+    const zoneFor = route => {
+      const zone = routeZones?.[route];
+      return Number.isInteger(zone) && zone >= 1 && zone <= 9 ? zone : fallback;
+    };
+    const bucket = () => ({ total: 0, withZone: 0, hit: 0, kill: 0, pressure: 0, easy: 0, missKill: 0 });
+    const add = (target, row, planned) => {
+      target.total++;
+      if (!row.zone) return;
+      target.withZone++;
+      const killed = ['kill', 'blockOut'].includes(row.outcome);
+      if (row.zone === planned) {
+        target.hit++;
+        if (killed) target.kill++;
+        if (row.outcome === 'pressure') target.pressure++;
+        if (row.outcome === 'easy') target.easy++;
+      } else if (killed) target.missKill++;
+    };
+    const total = bucket();
+    const routes = [...PLAN_ROUTE_ORDER, 'offen'].map(route => ({ route, zone: route === 'offen' ? fallback : zoneFor(route),
+      planned: route !== 'offen' && Number.isInteger(routeZones?.[route]), ...bucket() }));
+    for (const row of placementRows(sample)) {
+      const planned = row.route === 'offen' ? fallback : zoneFor(row.route);
+      add(total, row, planned);
+      add(routes.find(entry => entry.route === row.route), row, planned);
+    }
+    return { set, minSample: minimum, targetZone: fallback, ...total, missingZone: total.total - total.withZone,
+      routes: routes.filter(entry => entry.total || entry.planned) };
+  }
+  const api = Object.freeze({ SMALL_SAMPLE, servePlanCompliance, serveTargetStats, attackPlanCompliance, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
     DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, defensePositionFor, zoneToDefensePosition, defenseByPosition, attackPlacement });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
