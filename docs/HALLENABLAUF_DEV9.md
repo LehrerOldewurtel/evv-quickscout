@@ -6,6 +6,8 @@
 2. Starte `python3 -m http.server 8789 --bind 0.0.0.0`. Mit `hostname -I` siehst du die lokale IP des Pi.
 3. Öffne am iPad im selben WLAN `http://<IP-des-Pi>:8789/`. Im Spielkopf steht **V7.19.1-qs2-dev.9.3**. Lass den Pi während der Erfassung laufen. Eine HTTPS-Adresse ermöglicht den Offline-Start. Spielstände und Entwürfe gehören zum Browser und zur geöffneten Adresse.
 
+Zeigt das iPad nach einer Veröffentlichung noch die alte Version, hilft der Aufruf von `start.html` online. Der Ablauf steht in [UPDATE.md](UPDATE.md).
+
 ## Satz 2 gegen Schmidt eingeben
 
 Tippe im Spielkopf auf **Spiele → TUS Schmidt**. Die Auswahl zeigt den Satz, den Spielstand und den Status jedes lokalen Spiels. Von dort lässt sich auch der bisherige Spielstand öffnen. Der direkte Einstieg hat auf jeder dev.9.3-Installation die Route `start.html?spiel=tus-schmidt&gegner=TUS%20Schmidt&satz=2`.

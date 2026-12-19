@@ -4428,6 +4428,8 @@ render(restored&&st.started);
 window.addEventListener("hashchange",showLinkedBlockReport);
 showLinkedBlockReport();
 if(restored)openLinkedSet();
+// Für die Update-Erkennung (compact.js): Während einer offenen Rallye wird nie neu geladen.
+globalThis.QSRallyOpen=()=>!!(draft?.step||pendingMark);
 if(invalidLocalSave)toast("Gespeicherter Spielstand nicht lesbar. Backup importieren oder neues Spiel bestätigen.");
 window.EVV_QS_TEST={editOpponentJerseys,jersey,newMatch,liberoPlanner,liberoCandidates,applyLiberoReplacement,opponentCourt,configureLiberos,configureLiberoSlots,liberoRoster,checkEnd,setWins,timeoutCount,timeoutSummary,saveSixPresets,loadSixPresets,opponentPlayerStats,trendPanel,tacticalPreset,importData,action,commit,applySub,undoLast,start,setView:v=>{view=v},getDraft:()=>clone(draft),setLineup:(ids,roles,rot,lib)=>{st.lineup=ids.slice();st.roles=Object.assign({},roles);st.rot=rot||1;if(lib)Object.assign(st,lib)},begin:(serv,rot)=>{st.started=true;st.serving=serv;st.rot=rot||st.rot;st.setStart={rot:st.rot,serving:serv,lineup:clone(st.lineup),roles:clone(st.roles)}},target,isSetWin,rotNext:r=>ROT_NEXT[r],fresh,state:()=>clone(st),courtPos,rotationMatrix,liberoEligible,syncLiberoRotation,currentServerId,front,receivers,attackOptions,attackRoutesFor,roleBaseRoute,roleOf,readLineupEditor,ralliesForSet,marksForSet,opponentReceivers,version:APP_VERSION};
 })();

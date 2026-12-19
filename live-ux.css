@@ -94,3 +94,27 @@ body:not(.focusHeader) #lineupsMore { display: none; }
   body.focusMode #liveOpponentSix .liveOpponentHeading { margin: 0 0 .25rem; }
   body.focusMode #flow .k1Receivers.receptionGrid:has([data-act^="pickReception|"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+
+/* ---------- Update-Hinweis (compact.js) ---------- */
+.updateNotice {
+  position: fixed;
+  z-index: 31;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top) + .5rem);
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  max-width: min(36rem, calc(100vw - 1.5rem));
+  padding: .4rem .5rem .4rem .9rem;
+  border-radius: 999px;
+  background: rgba(16, 23, 34, .94);
+  color: #f0f5ff;
+  border: 1px solid rgba(183, 210, 255, .35);
+  font-size: .85rem;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+}
+.updateNotice[hidden] { display: none; }
+.updateNotice.updateAvailable { border-color: #b7d2ff; }
+.updateNotice button { min-height: 44px; border-radius: 999px; }
+#updateNoticeClose { min-width: 44px; background: transparent; color: inherit; border-color: transparent; }
