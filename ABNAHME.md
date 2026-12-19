@@ -25,6 +25,18 @@
 
 Angepasst wurde nur `TEST_V792_ROLLEN.js`: Das Prüfscript lädt einzelne Funktionen aus `app.js` und braucht die neue Hilfsfunktion `fieldEligible` in seiner Liste.
 
+## Version dev.13 · Gegner schnell erfassen
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Ein Bildschirm | **Gegner schnell erfassen** im Setup, im Gegner-Tab, unter **Mehr** und im Dialog Abwehrpositionen. Gegnerfeld gespiegelt wie im Live-Feld (P1 oben links, Netz unten), Libero L1/L2, Ziffernblock und Rollen-Chips Z/D/AA/MB/L. Nach OK oder nach der Rolle springt der Fokus in Aufschlagreihenfolge P1 → P6 → L1. Schnelleingabe `8Z 26AA 20MB 14D 10AA 12MB L2` (`parseLineupShortcut`). [Browsertest](tests/gegner-schnell.browser.cjs) |
+| Abwehr je Spieler | Hinten I/VI/V und vorne II/III/IV aus der Rolle vorbelegt, pro Spieler änderbar. Format `defenseMap.Gegner.players = { "opp-5": { back: "V" } }` (ebenso `defenseMap.EVV.players`, im Dialog Abwehrpositionen). Ohne Ausnahme fehlt der Schlüssel, alte Spielstände bleiben unverändert. Rallye-Snapshot, Export/Import und Reload. [Unit-Tests](tests/gegner-schnell.test.js) |
+| Mini-Feld | Wer steht auf I/VI/V und II/III/IV, Libero für den hinteren MB eingerechnet, Rotation vor/zurück, Doppelbelegung markiert (`rotationAssignment`). |
+| Im Spiel | Speichern als Ereignis `opponentQuickEntry` (Spieler, Liberos, Libero-Austausch, Zuordnung vorher/nachher). Ein neu gemeldeter Libero kommt per Automatik sofort für den hinteren MB. Undo stellt alles gemeinsam zurück. |
+| Analyse | `defensePositionFor(role, position, map, playerId)` nutzt die Ausnahme. `defenseByPosition`, Gegnerabwehr-Zuordnung über die Zone und `attackPlacement` (auch über Regelplatz ohne Zone) verwenden sie. |
+| Regression | 122 Node-Tests (davon 5 neu), 86 Chromium-Testdateien/-Tests (davon 4 neu), fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+| Screenshots | `docs/qa/screenshots/dev13-gegner-*.png` bei 1180 × 820 und 820 × 1180. |
+
 ## Version dev.12.1 · Hallenkorrekturen vom Trainer
 
 | Prüfpunkt | Nachweis |

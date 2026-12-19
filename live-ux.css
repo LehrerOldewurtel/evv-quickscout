@@ -143,3 +143,73 @@ body:not(.focusHeader) #lineupsMore { display: none; }
 #kaderPasteText { width: 100%; min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; border-radius: var(--radius-s, 8px); padding: 8px; background: var(--surface-3, #fff); color: var(--text, inherit); border: 1px solid var(--border-strong, #ccc); }
 .kader-warning { padding: 8px 10px; border-radius: var(--radius-s, 8px); background: rgb(255 196 0 / .16); font-size: var(--fs-s, .875rem); }
 @media (max-width: 700px) { .kader-club { grid-template-columns: 1fr; } }
+
+/* ---------- dev.13 · Gegner schnell erfassen: Feld, Ziffernblock, Rollen und Abwehr auf einem Bildschirm ---------- */
+.modalbox.oqModal { width: min(100%, 72rem); padding: .75rem .9rem; }
+.oqDialog { display: grid; gap: .5rem; text-align: left; }
+.oqHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+  position: sticky; top: -.75rem; z-index: 2; padding: .35rem 0; background: var(--surface-raised); }
+.oqHead h2 { margin: 0; }
+.oqHeadActions { display: flex; gap: .5rem; }
+.oqHeadActions button { min-width: 7.5rem; }
+.oqDialog button { min-height: 48px; }
+.oqQuickText { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+.oqQuickText input { min-height: 48px; font-size: 1.05rem; letter-spacing: .02em; }
+.oqWarn { color: #ffd27a; font-weight: 700; margin: .2rem 0; }
+.oqGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: .9rem; align-items: start; }
+.oqEntry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 18rem); gap: .6rem; align-items: start; }
+.oqCourt { display: grid; gap: .35rem; padding: .45rem; border: 2px solid var(--border-strong); border-radius: var(--radius-m);
+  background: rgb(255 189 148 / .06); }
+.oqCourtRow, .oqLiberoRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.oqLiberoRow { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .15rem; }
+.oqNet { text-align: center; font-size: .72rem; font-weight: 800; letter-spacing: .12em; color: var(--text-faint);
+  border-top: 3px solid var(--text-subtle); padding-top: .15rem; }
+.oqSlot { display: grid; justify-items: center; gap: 0; min-height: 64px; padding: .25rem; line-height: 1.15; }
+.oqSlot small { font-size: .72rem; color: var(--text-faint); }
+.oqSlot b { font-size: 1.2rem; }
+.oqSlot span { font-size: .78rem; color: var(--text-subtle); }
+.oqSlot.active { outline: 3px solid var(--focus-ring); outline-offset: 1px; background: var(--surface-3-hover); }
+.oqLiberoRow .oqSlot { min-height: 56px; background: rgb(157 202 255 / .1); }
+.oqPad { display: grid; gap: .35rem; }
+.oqDisplay { display: flex; align-items: baseline; gap: .5rem; padding: .3rem .5rem; border-radius: var(--radius-m);
+  background: var(--surface-2); min-height: 48px; }
+.oqDisplay strong { font-size: 1.5rem; }
+.oqDisplay small, .oqDisplay span { color: var(--text-subtle); }
+.oqKeys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
+.oqKey { min-height: 52px; font-size: 1.3rem; }
+.oqRoles { display: grid; grid-template-columns: repeat(5, minmax(48px, 1fr)); gap: .25rem; }
+.oqRole { min-height: 48px; padding: .2rem; }
+.oqRole[aria-pressed="true"], .oqDefChips [aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.oqPad .small { margin: 0; }
+.oqDefense h3 { margin: 0 0 .2rem; }
+.oqDefense > .small { margin: .4rem 0 .3rem; }
+.oqDefTable { margin: 0 0 .5rem; }
+.oqDefTable th, .oqDefTable td { padding: .2rem .25rem; }
+.oqDefTable th span { color: var(--text-subtle); font-weight: 600; }
+.oqDefTable tr.custom th { color: #ffd27a; }
+.oqDefChips { display: grid; grid-template-columns: repeat(3, minmax(48px, 1fr)); gap: .25rem; }
+.oqDefChips button { min-height: 48px; min-width: 48px; padding: .1rem; }
+.oqDefChips button.isDefault { border-style: dashed; }
+.oqDefChips button.isCustom { box-shadow: inset 0 0 0 2px #ffd27a; }
+.oqMini { display: grid; gap: .3rem; padding: .45rem; border: 1px solid var(--border-strong); border-radius: var(--radius-m); }
+.oqMiniHead { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center; gap: .3rem; }
+.oqMiniRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
+.oqMiniCell { display: grid; justify-items: center; padding: .25rem; border-radius: var(--radius-s); background: var(--surface-2); min-height: 48px; }
+.oqMiniRow.front .oqMiniCell { background: var(--surface-1); }
+.oqMiniCell small { color: var(--text-faint); font-weight: 800; }
+.oqMiniCell.empty b { color: var(--text-faint); font-weight: 600; }
+.oqMiniCell.conflict { outline: 2px solid #ffd27a; }
+.oqMiniCell em { font-size: .72rem; color: #ffd27a; font-style: normal; font-weight: 800; }
+.oqMini .oqNet { border-top-width: 2px; }
+.oqMini .small { margin: 0; }
+.oqSetupEntry { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .5rem 0; }
+.oqSetupEntry button { min-height: 52px; font-size: 1.05rem; }
+.oqTabButton { width: 100%; min-height: 52px; margin: .5rem 0; }
+@media (max-width: 900px), (orientation: portrait) {
+  .oqGrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .oqEntry { grid-template-columns: minmax(0, 1fr); }
+  .oqQuickText { grid-template-columns: minmax(0, 1fr) auto; }
+  .oqQuickText label { grid-column: 1 / -1; }
+}

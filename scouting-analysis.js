@@ -695,6 +695,21 @@
     return DEFENSE_ROLES.includes(value) ? value : null;
   }
 
+  // Spielerbezogene Ausnahmen (dev.13): players = { [Spieler-ID]: { back?: 'I'|'V'|'VI', front?: 'II'|'III'|'IV' } }.
+  // Ungültige Einträge entfallen; ohne gültige Ausnahme fehlt der Schlüssel (Form alter Spielstände bleibt gleich).
+  const PLAYER_KEY = /^[A-Za-z0-9_#:.-]{1,40}$/;
+  function normalizePlayerExceptions(players) {
+    if (!players || typeof players !== 'object' || Array.isArray(players)) return null;
+    const entries = Object.entries(players).flatMap(([id, entry]) => {
+      if (!PLAYER_KEY.test(id) || !entry || typeof entry !== 'object') return [];
+      const clean = {};
+      if (BACK_POSITIONS.includes(entry.back)) clean.back = entry.back;
+      if (FRONT_POSITIONS.includes(entry.front)) clean.front = entry.front;
+      return Object.keys(clean).length ? [[id, clean]] : [];
+    });
+    return entries.length ? Object.fromEntries(entries) : null;
+  }
+
   // Fehlende oder ungültige Einträge fallen auf den Standard zurück (Migration alter Spielstände).
   function normalizeDefenseMap(map) {
     const source = map && typeof map === 'object' ? map : {};
@@ -702,19 +717,95 @@
       const value = source[row]?.[role];
       return [role, allowed.includes(value) ? value : DEFAULT_DEFENSE_MAP[row][role]];
     }));
-    return { back: pick('back', BACK_POSITIONS), front: pick('front', FRONT_POSITIONS) };
+    const result = { back: pick('back', BACK_POSITIONS), front: pick('front', FRONT_POSITIONS) };
+    const players = normalizePlayerExceptions(source.players);
+    if (players) result.players = players;
+    return result;
   }
 
   // Abwehrposition eines Spielers aus Rolle und Regelplatz 1–6.
   // Ohne Regelplatz ist die Reihe offen: nur der Libero (immer hinten) wird zugeordnet, sonst null.
-  function defensePositionFor(role, position = null, map = null) {
+  // playerId: Eine spielerbezogene Ausnahme (map.players) hat Vorrang vor der Rollenzuordnung (custom: true).
+  function defensePositionFor(role, position = null, map = null, playerId = null) {
     const family = roleFamily(role);
     if (!family) return null;
     const normalized = normalizeDefenseMap(map);
     const known = Number.isInteger(position) && position >= 1 && position <= 6;
     if (!known && family !== 'L') return null;
-    const back = family === 'L' || [1, 5, 6].includes(position);
-    return { position: normalized[back ? 'back' : 'front'][family], assumed: false };
+    const row = family === 'L' || [1, 5, 6].includes(position) ? 'back' : 'front';
+    const custom = playerId != null ? normalized.players?.[playerId]?.[row] : null;
+    if (custom) return { position: custom, assumed: false, custom: true };
+    return { position: normalized[row][family], assumed: false };
+  }
+
+  // Wer steht wo? players = [{ id, role, position (Regelplatz 1–6) }] einer Mannschaft.
+  // Liefert je Feldposition I–VI die zugeordneten Spieler und doppelt bzw. nicht belegte Positionen.
+  function defenseAssignment(players, map = null) {
+    const slots = Object.fromEntries(DEFENSE_POSITIONS.map(position => [position, []]));
+    for (const player of players || []) {
+      const defense = defensePositionFor(player?.role, player?.position ?? null, map, player?.id ?? null);
+      if (defense) slots[defense.position].push({ ...player, custom: !!defense.custom });
+    }
+    const conflicts = DEFENSE_POSITIONS.filter(position => slots[position].length > 1);
+    const empty = DEFENSE_POSITIONS.filter(position => !slots[position].length);
+    return { slots, conflicts, empty };
+  }
+
+  // ---------- dev.13: Gegner schnell erfassen ----------
+  // Schnelleingabe „8Z 26AA 20MB 14D 10AA 12MB L2“: Feldspieler in Aufschlagreihenfolge P1–P6, Liberos als L2 oder 2L.
+  // Rollen-Kürzel: Z, D, AA, MB, L (auch Varianten wie S/ZU, DIA/OP, A/AU/OH, M/MI). Nur Nummer = Rolle unverändert.
+  const ROLE_ALIASES = Object.freeze({ Z: 'Z', ZU: 'Z', S: 'Z', D: 'D', DIA: 'D', DI: 'D', OP: 'D', AA: 'AA', A: 'AA', AU: 'AA', OH: 'AA',
+    MB: 'MB', M: 'MB', MI: 'MB', L: 'L', LI: 'L', '?': '?' });
+  function parseLineupShortcut(text) {
+    const players = [];
+    const liberos = [];
+    const errors = [];
+    const seen = new Set();
+    const tokens = String(text ?? '').trim().split(/[\s,;]+/).filter(Boolean);
+    for (const raw of tokens) {
+      const token = raw.replace(/^#/, '').toUpperCase();
+      const libero = /^(?:L|LI)[-:]?#?(\d{1,3})$/.exec(token);
+      const field = /^(\d{1,3})[-:/]?([A-Z?]*)$/.exec(token);
+      let number = null;
+      let role = null;
+      if (libero) { number = libero[1]; role = 'L'; }
+      else if (field) {
+        number = field[1];
+        role = field[2] ? ROLE_ALIASES[field[2]] || null : '';
+        if (role === null) { errors.push(`Rolle in „${raw}“ unbekannt`); continue; }
+      } else { errors.push(`„${raw}“ nicht erkannt`); continue; }
+      number = String(Number(number));
+      if (seen.has(number)) { errors.push(`#${number} doppelt`); continue; }
+      seen.add(number);
+      if (role === 'L') {
+        if (liberos.length >= 2) { errors.push(`Höchstens zwei Liberos (#${number})`); continue; }
+        liberos.push(number);
+      } else {
+        if (players.length >= 6) { errors.push(`Mehr als sechs Feldspieler (#${number})`); continue; }
+        players.push({ number, role: role || null });
+      }
+    }
+    return { players, liberos, errors };
+  }
+
+  // Gegner-Sechs nach offset Rotationen (Aufschlagwechseln) mit eingerechnetem Libero.
+  // players = 6 Einträge P1–P6 { id, number, role }; libero = { id, number } oder null.
+  // Der Libero ersetzt den MB hinten (P5/P6, P1 nur wenn liberoOnP1, also bei Annahme), sofern genau zwei MB auf dem Feld sind.
+  function rotationAssignment(players, { offset = 0, libero = null, map = null, liberoOnP1 = true } = {}) {
+    const six = Array.from({ length: 6 }, (_, index) => players?.[index] || {});
+    const steps = ((Number(offset) || 0) % 6 + 6) % 6;
+    const positions = [1, 2, 3, 4, 5, 6].map(position => ({ position, player: { ...six[(position - 1 + steps) % 6] } }));
+    let replaced = null;
+    const middles = positions.filter(entry => roleFamily(entry.player.role) === 'MB');
+    if (libero && (libero.id || libero.number) && middles.length === 2) {
+      const back = middles.find(entry => [5, 6].includes(entry.position) || (entry.position === 1 && liberoOnP1));
+      if (back) {
+        replaced = { position: back.position, player: back.player };
+        back.player = { id: libero.id || null, number: libero.number || '', role: 'L', libero: true, replaces: back.player };
+      }
+    }
+    const list = positions.map(entry => ({ ...entry.player, position: entry.position }));
+    return { positions, replaced, assignment: defenseAssignment(list, map) };
   }
 
   // Regelplatz alter Kontakte aus der Startsechs: Die Rolle bleibt beim Wechsel am Platz (Z, D, AA1, AA2, MB1, MB2).
@@ -777,7 +868,7 @@
         const libero = Object.values(rally.evvRoles || {}).includes('L');
         const middleFront = !stored && !position && roleFamily(role) === 'MB' && libero
           ? { position: normalizeDefenseMap(map).front.MB, assumed: true } : null;
-        const fromRole = stored || middleFront || defensePositionFor(role, position, map);
+        const fromRole = stored || middleFront || defensePositionFor(role, position, map, id);
         const derived = fromRole && !stored && derivedPosition ? { ...fromRole, assumed: true } : fromRole;
         const reception = contact.type === 'Reception';
         const quality = (reception ? receptionQualities : defenseQualities).includes(contact.quality) ? contact.quality : null;
@@ -866,7 +957,11 @@
         const defenseQuality = defenseQualities.includes(opponentDefense?.quality) ? opponentDefense.quality : null;
         const zoneValue = contact.placementZone ?? (index === lastAttack && pointResults.has(result) && rally.winner === 'EVV' ? rally.targetZone : null);
         const zone = Number.isInteger(zoneValue) && zoneValue >= 1 && zoneValue <= 9 ? zoneValue : null;
-        const target = DEFENSE_POSITIONS.includes(opponentDefense?.defensePosition) ? opponentDefense.defensePosition : zoneToDefensePosition(zone);
+        // Ohne gespeicherte Position und Zone: zuständige Position aus Regelplatz, Rolle und spielerbezogener Ausnahme.
+        const opponentPosition = Number.isInteger(opponentDefense?.position) ? opponentDefense.position : null;
+        const fromPlayer = opponentDefense && opponentPosition
+          ? defensePositionFor(opponentDefense.role, opponentPosition, map, opponentDefense.playerId || null)?.position || null : null;
+        const target = DEFENSE_POSITIONS.includes(opponentDefense?.defensePosition) ? opponentDefense.defensePosition : zoneToDefensePosition(zone) || fromPlayer;
         const outcome = result === 'KILL' ? 'kill' : result === 'BLOCK_OUT' ? 'blockOut' : result === 'ERROR' ? 'error' : result === 'BLOCKED' ? 'blocked'
           : defenseQuality ? (['D3', 'D2'].includes(defenseQuality) ? 'easy' : 'pressure') : 'open';
         const opponentRole = roleFamily(opponentDefense?.role);
@@ -1052,7 +1147,7 @@
       routes: routes.filter(entry => entry.total || entry.planned) };
   }
   const api = Object.freeze({ SMALL_SAMPLE, servePlanCompliance, serveTargetStats, attackPlanCompliance, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
-    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, defensePositionFor, zoneToDefensePosition, defenseByPosition, attackPlacement });
+    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, normalizePlayerExceptions, defensePositionFor, defenseAssignment, parseLineupShortcut, rotationAssignment, zoneToDefensePosition, defenseByPosition, attackPlacement });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);
