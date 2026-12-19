@@ -1,5 +1,14 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.12.1 · Hallenkorrekturen vom Trainer
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Gegner gespiegelt | Live-, Aufstellungs- und Taktikfeld zeichnen den Gegner aus seiner Blickrichtung: Gegner-P1 (hinten rechts aus Gegnersicht) steht oben links im Bild. Vorher stand der aufschlagende Gegner-Zuspieler fälschlich auf V. [Browsertest](tests/court-orientation.browser.cjs) |
+| Aufschläger markiert | P1 des aufschlagenden Teams trägt im Feld ein „A“, auch im Screenreader-Text. |
+| Läufer wählbar | „Satzaufstellung korrigieren“ beschriftet die Rotationen mit Zuspielerposition und Läufer (z. B. „R6 · Zuspieler P2 · Läufer II“). |
+| Regression | 101 Node-Tests, 74 Chromium-Tests, fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+
 ## Version dev.12 · Analyse als Matchplan
 
 | Prüfpunkt | Nachweis |

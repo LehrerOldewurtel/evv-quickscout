@@ -211,11 +211,12 @@ function mount(root, options = {}) {
    : "";
   const slot = defenseSlot(player,current);
   const blocker = options.defendingTeam === player.team && own(blockPlan(current).blockers,slot);
-  const label = [esc(player.teamLabel || player.team), number, esc(name), esc(role), player.libero ? "Libero" : "", slot ? "P" + esc(player.position) + " · Abwehr " + esc(slot) : "", blocker ? "Block" : ""].filter(Boolean).join(" ");
+  const label = [esc(player.teamLabel || player.team), number, esc(name), esc(role), player.libero ? "Libero" : "", player.server ? "Aufschlag" : "", slot ? "P" + esc(player.position) + " · Abwehr " + esc(slot) : "", blocker ? "Block" : ""].filter(Boolean).join(" ");
   const interactive = editor || options.onPlayerSelect;
   return `<g class="evv-court-player ${className}" data-player="${esc(playerKey(player))}" ${slot ? `data-team="${esc(player.team)}" data-position="${esc(player.position)}" data-role="${esc(player.role || "?")}" data-defense-slot="${esc(player.defenseSlot)}" data-defense-target="${esc(slot)}"` : ""} ${blocker ? 'data-blocker="true"' : ""} transform="translate(${xy.x},${xy.y})" ${interactive ? `tabindex="0" role="button" aria-label="${label}"` : ""}>
   <circle class="evv-player-hit" r="28"/><circle class="evv-player-disc" r="23"/><text dominant-baseline="central" text-anchor="middle" class="${jerseyText.length > 3 ? "evv-jersey-small" : ""}">${esc(jerseyText)}</text>
   ${player.libero && !slot ? '<text x="21" y="-17" class="evv-libero-label">L</text>' : ""}
+  ${player.server ? '<g class="evv-server-mark"><circle cx="-24" cy="-22" r="9"/><text x="-24" y="-18" text-anchor="middle">A</text></g>' : ""}
   ${caption ? `<g class="${nameClass}" aria-hidden="true"><text x="0" y="40" text-anchor="middle">${esc(caption)}</text></g>` : ""}</g>`;
  }
  const teamLabels = options.labelPlayers ? '<g class="evv-court-orientation" aria-hidden="true"><g transform="translate(24 840)"><text class="evv-court-home-label" text-anchor="middle">EVV</text></g><g transform="translate(24 60)"><text class="evv-court-away-label" text-anchor="middle">Gegner</text></g></g>' : "";

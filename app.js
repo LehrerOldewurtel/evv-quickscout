@@ -1489,9 +1489,12 @@ function tacticMode(){
 
 function mountLiveCourt(root,editable=false){
  const {formation,drawing}=tacticMode();
- const players=editable?formation.players.map(player=>({...player,...FIELD_POINTS[player.position]})):formation.players;
+ const servingTeam=st.serving?"EVV":"Gegner";
+ // Aufschläger (P1 des aufschlagenden Teams) markieren, damit Läufer und Aufschlag im Bild sofort erkennbar sind.
+ const players=(editable?formation.players.map(player=>({...player,...FIELD_POINTS[player.position]})):formation.players)
+  .map(player=>({...player,server:player.position===1&&player.team===servingTeam&&!player.libero}));
  return globalThis.EVVCourtBoard.mount(root,{
-  mode:"live",players,drawing:editable?undefined:drawing,
+  mode:"live",mirrorOpponent:true,players,drawing:editable?undefined:drawing,
   label:editable?"Aktuelle Regelpositionen beider Mannschaften":"Taktische Stellung beider Mannschaften",
   onPlayerSelect:editable?player=>{
    if(player.team==="Gegner")editOpponentPlayer(player.position,closeModal);
@@ -1540,7 +1543,7 @@ function tacticsView(){
   return errors;
  }
  flowCourt=globalThis.EVVCourtBoard.mount($("tacticsCourt"),{
-  mode:"editor",players:formation.players,drawing,label:"Taktikvorlage beider Mannschaften",labelPlayers:true,
+  mode:"editor",mirrorOpponent:true,players:formation.players,drawing,label:"Taktikvorlage beider Mannschaften",labelPlayers:true,
   validateChange:value=>notifyOverlap(value).join(" ")||true,
   onChange:value=>{
    st.tacticalLayouts={...st.tacticalLayouts,[key]:value};
@@ -3849,8 +3852,26 @@ function lineupDialog(prefix,configuration,onConfirm){
   </div>
   <div class="grid2"><button id="${prefix}Cancel">Abbrechen</button><button id="${prefix}Start" class="primary">${esc(button)}</button></div>`);
  if(prefix==="cs"&&current&&st.rallies.length)$("reviewStartingServe").onclick=reviewStartingServe;
- const preview=()=>serveDraftPreview(prefix+"ServePreview",prefix,serving,{set,enabled:!current&&st.evvLiberoAuto});
+ // Rotationsauswahl mit Zuspielerposition und Läufer beschriften, damit „Läufer II“ direkt wählbar ist.
+ const roman=["","I","II","III","IV","V","VI"];
+ const labelRotations=(selectId,rolePrefix,currentRot)=>{
+  const select=$(selectId);if(!select?.options||typeof select.options[Symbol.iterator]!=="function")return;
+  const setterIndex=[0,1,2,3,4,5].findIndex(index=>$(rolePrefix+index)?.value==="Z");
+  [...select.options].forEach(option=>{
+   const target=Number(option.value);if(!target)return;
+   if(setterIndex<0){option.textContent=`R${target}`;return}
+   const position=((setterIndex-(target-currentRot))%6+6)%6+1;
+   option.textContent=`R${target} · Zuspieler P${position} · Läufer ${roman[position]}`;
+  });
+ };
+ const preview=()=>{
+  serveDraftPreview(prefix+"ServePreview",prefix,serving,{set,enabled:!current&&st.evvLiberoAuto});
+  labelRotations(prefix+"Rot",prefix+"R",rot);
+  labelRotations(prefix+"OppRot",prefix+"OppRole",oppRot);
+ };
  bindOpponentDraft(prefix,team,preview);
+ // Rollenänderung (z. B. Zuspieler neu gesetzt) aktualisiert die Läufer-Beschriftung.
+ [0,1,2,3,4,5].forEach(index=>{const role=$(prefix+"R"+index);if(role)role.addEventListener("change",preview)});
  $(prefix+"Rot").onchange=()=>{
   const selected=Number($(prefix+"Rot").value);
   rotateDraftControls([prefix+"P",prefix+"R"],rot,selected);rot=selected;preview();
