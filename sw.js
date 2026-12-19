@@ -1,4 +1,4 @@
-importScripts('./version.js?v=qs2-dev12');
+importScripts('./version.js?v=qs2-dev121');
 
 const SCOPE=new URL(self.registration.scope);
 const CACHE_PREFIX='evv-quickscout:'+SCOPE.pathname+':v';

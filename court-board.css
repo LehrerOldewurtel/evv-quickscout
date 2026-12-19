@@ -167,3 +167,7 @@ body:has(.defenseActions) #toast { pointer-events: none; }
 .set-lineup-marker small { font-size: .68rem; }
 .set-lineup-marker strong { font-size: .8rem; }
 .set-lineup-marker:hover { filter: brightness(1.2); background: #234a76; }
+
+/* dev.12 · Aufschläger im Live- und Aufstellungsfeld */
+.evv-server-mark circle { fill: #ffd27a; stroke: #1b2436; stroke-width: 2; }
+.evv-server-mark text { font-size: 12px; font-weight: 800; fill: #1b2436; }
