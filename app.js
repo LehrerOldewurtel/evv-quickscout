@@ -80,6 +80,7 @@ let focusBeforeModal;
 function modal(html){
  const overlay=$("modal"),box=$("modalBox");
  if(overlay.classList.contains?.("hidden"))focusBeforeModal=document.activeElement;
+ box.classList?.remove?.("oqModal");
  box.innerHTML=html;
  const title=box.querySelector?.("h2");
  if(title){title.id="quickscoutDialogTitle";box.setAttribute("aria-labelledby",title.id)}
@@ -90,7 +91,7 @@ function modal(html){
 function closeModal(){
  pendingMark=null;timeoutCourt?.destroy();timeoutCourt=null;
  const overlay=$("modal"),trigger=focusBeforeModal;
- overlay.classList.add("hidden");$("modalBox").innerHTML="";
+ overlay.classList.add("hidden");$("modalBox").innerHTML="";$("modalBox").classList?.remove?.("oqModal");
  focusBeforeModal=null;
  if(!trigger||trigger===document.body)return;
  const restoreFocus=()=>{
@@ -1815,8 +1816,8 @@ function currentServe(){
  const server=opponentAt(1);
  return {side:"Gegner",type:"Serve",playerId:server.id,player:server.number?"#"+server.number:"",rotation:st.oppRot};
 }
-function receptionDefensePosition(own,role,position){
- const defense=globalThis.EVV_SCOUTING?.defensePositionFor?.(role,position||null,defenseMapFor(own?"EVV":"Gegner"));
+function receptionDefensePosition(own,role,position,playerId=null){
+ const defense=globalThis.EVV_SCOUTING?.defensePositionFor?.(role,position||null,defenseMapFor(own?"EVV":"Gegner"),playerId||null);
  return defense?.position?{defensePosition:defense.position}:{};
 }
 function receptionContact(side,playerId,quality,player=playerId){
@@ -1828,7 +1829,7 @@ function receptionContact(side,playerId,quality,player=playerId){
  const observed=observation?.side===side&&observation.player===(player||"")?observation:null;
  return {side,type:"Reception",player:player||"",playerId:playerId||null,quality,
   position:position||null,rotation:own?st.rot:st.oppRot,role:role&&role!=="?"?role:null,
-  ...receptionDefensePosition(own,role,position),
+  ...receptionDefensePosition(own,role,position,playerId),
   ...(observed?observed.data:{})};
 }
 function opponentReceptionPlayer(label){
@@ -1973,7 +1974,7 @@ function defenseMapFor(team){return normalizedDefenseMaps(draft.step&&rallyDefen
 function evvDefenseFields(id){
  if(!id)return {};
  const position=courtPos(id)||null;
- const defense=globalThis.EVV_SCOUTING?.defensePositionFor?.(roleOf(id),position,defenseMapFor("EVV"));
+ const defense=globalThis.EVV_SCOUTING?.defensePositionFor?.(roleOf(id),position,defenseMapFor("EVV"),id);
  return {position,...(defense?.position?{defensePosition:defense.position}:{})};
 }
 // Welcher Gegnerspieler steht jetzt laut Zuordnung auf der Feldposition (I–VI)?
@@ -1981,7 +1982,7 @@ function opponentDefenderAt(defensePosition){
  const api=globalThis.EVV_SCOUTING;
  if(!api||!defensePosition)return null;
  const hits=RULE_POSITIONS.map(position=>({position,player:opponentAt(position)})).filter(({position,player})=>
-  api.defensePositionFor(player.role,position,defenseMapFor("Gegner"))?.position===defensePosition);
+  api.defensePositionFor(player.role,position,defenseMapFor("Gegner"),player.id||null)?.position===defensePosition);
  return hits.length===1?hits[0]:null;
 }
 function defenseMapEditor(){
@@ -1990,14 +1991,27 @@ function defenseMapEditor(){
  const drafting=!!draft.step;
  const select=(team,role)=>`<select id="dm${team}${role}" aria-label="${team} ${DEFENSE_ROLE_LABELS[role]} hinten">${["V","VI","I"].map(position=>`<option value="${position}"${maps[team].back[role]===position?" selected":""}>${position}</option>`).join("")}</select>`;
  const rows=["MB","L","AA","Z","D"].map(role=>`<tr><th scope="row">${DEFENSE_ROLE_LABELS[role]}</th><td>${select("EVV",role)}</td><td>${select("Gegner",role)}</td></tr>`).join("");
+ // dev.13: EVV-Ausnahmen je Spieler (hinten), gleiches Datenformat wie beim Gegner (defenseMap.EVV.players).
+ const evvIds=[...new Set([...st.lineup,...(st.liberoIds||[])])].filter(Boolean);
+ const evvPlayers=maps.EVV.players||{};
+ const playerRows=evvIds.map((id,index)=>`<tr><th scope="row">${esc(nm(id))}${jersey(id)!=="?"?` #${esc(jersey(id))}`:""} · ${esc(roleOf(id)||"?")}</th><td><select id="dmEvvPlayer${index}" data-dm-player="${esc(id)}" aria-label="${esc(nm(id))} hinten"><option value="">Rolle</option>${["V","VI","I"].map(position=>`<option value="${position}"${evvPlayers[id]?.back===position?" selected":""}>${position}</option>`).join("")}</select></td></tr>`).join("");
  modal(`<h2>Abwehrposition hinten je Rolle</h2><p class="small">Feldpositionen aus Sicht des jeweiligen Teams: hinten V links, VI Mitte, I rechts. Standard: MB und Libero V, Außenangreifer VI, Zuspieler und Diagonal I. Vorne gilt MB III, AA IV, Z/D II.${live?` Eine Änderung gilt ab der nächsten Rallye und lässt sich mit Undo zurücknehmen.${drafting?" Die laufende Rallye behält ihre Zuordnung.":""}`:""}</p>
  <div class="tableScroll"><table class="statsTable defenseMapTable"><thead><tr><th>Rolle</th><th>EVV</th><th>${esc(opponent.name)}</th></tr></thead><tbody>${rows}</tbody></table></div>
+ ${playerRows?`<details id="dmEvvPlayers"><summary>EVV · Ausnahme je Spieler (hinten)</summary><div class="tableScroll"><table class="statsTable defenseMapTable"><tbody>${playerRows}</tbody></table></div></details>`:""}<p class="small">Gegner-Spieler einzeln zuordnen: <button type="button" id="dmOpponentQuick">Gegner schnell erfassen</button></p>
  <div class="grid3"><button id="dmReset" type="button">Standard</button><button id="dmCancel" type="button">Abbrechen</button><button id="dmSave" type="button" class="primary">Speichern</button></div>`);
  $("dmCancel").onclick=closeModal;
- $("dmReset").onclick=()=>{for(const team of ["EVV","Gegner"])for(const role of ["MB","L","AA","Z","D"])$(`dm${team}${role}`).value=globalThis.EVV_SCOUTING.DEFAULT_DEFENSE_MAP.back[role]};
+ if($("dmOpponentQuick"))$("dmOpponentQuick").onclick=opponentQuickEntry;
+ $("dmReset").onclick=()=>{for(const team of ["EVV","Gegner"])for(const role of ["MB","L","AA","Z","D"])$(`dm${team}${role}`).value=globalThis.EVV_SCOUTING.DEFAULT_DEFENSE_MAP.back[role];document.querySelectorAll("[data-dm-player]").forEach(field=>{field.value=""})};
  $("dmSave").onclick=()=>{
   const next=normalizedDefenseMaps(st.defenseMap);
   for(const team of ["EVV","Gegner"])for(const role of ["MB","L","AA","Z","D"])next[team].back[role]=$(`dm${team}${role}`).value;
+  const evvExceptions={...(next.EVV.players||{})};
+  document.querySelectorAll("[data-dm-player]").forEach(field=>{
+   const id=field.dataset.dmPlayer,entry={...(evvExceptions[id]||{})};
+   if(field.value)entry.back=field.value;else delete entry.back;
+   if(Object.keys(entry).length)evvExceptions[id]=entry;else delete evvExceptions[id];
+  });
+  next.EVV=globalThis.EVV_SCOUTING.normalizeDefenseMap({...next.EVV,players:evvExceptions});
   const before=normalizedDefenseMaps(st.defenseMap);
   if(JSON.stringify(before)===JSON.stringify(next)){closeModal();return toast("Abwehrpositionen unverändert")}
   st.defenseMap=next;
@@ -2021,6 +2035,282 @@ function bindDefenseMapButton(){
  if(start?.insertAdjacentHTML){
   start.insertAdjacentHTML("beforebegin",'<div class="sectionTitle defenseMapSetup"><p class="small">Abwehrposition hinten je Rolle · Standard MB/L V, AA VI, Z/D I</p><button type="button" id="defenseMapSetup">Abwehrpositionen festlegen</button></div>');
   $("defenseMapSetup").onclick=defenseMapEditor;
+ }
+}
+// ---------- dev.13: Gegner schnell erfassen (Nummern, Rollen, Libero und Abwehr auf einem Bildschirm) ----------
+// Vor dem Satzstart schreibt die Ansicht in die Setup-Felder (ssOppNumber/ssOppRole, oppLibero1/2),
+// im Spiel direkt in st.opponentTeam. Abwehr-Ausnahmen je Spieler stehen in st.defenseMap.Gegner.players.
+const OQ_ORDER=["P1","P2","P3","P4","P5","P6","L1","L2"];
+const OQ_ROLES=["Z","D","AA","MB","L"];
+let oq=null;
+function oqSetupAvailable(){return !st.started&&!!$("ssOppNumber0")?.tagName}
+function oqMode(){return st.started?"live":oqSetupAvailable()?"setup":null}
+function oqLoad(){
+ const mode=oqMode();
+ const exceptions=normalizedDefenseMaps(st.defenseMap).Gegner.players||{};
+ const own=id=>id&&exceptions[id]?{...exceptions[id]}:{};
+ let rows;
+ if(mode==="setup"){
+  rows=RULE_POSITIONS.map((position,i)=>{
+   const id=$("ssOpp"+i)?.value;
+   const role=$("ssOppRole"+i)?.value;
+   return {key:"P"+position,id:id&&id!=="new"?id:null,number:$("ssOppNumber"+i)?.value?.trim()||"",role:role&&role!=="?"?role:"",...own(id)};
+  });
+  // Wie readOpponentTeam beim Satzstart: Libero 1 → opp-7, Libero 2 → opp-8.
+  rows.push(...[1,2].map(k=>({key:"L"+k,id:"opp-"+(6+k),number:$("oppLibero"+k)?.value?.trim()||"",role:"L",...own("opp-"+(6+k))})));
+ }else{
+  const team=opponentTeam();
+  rows=RULE_POSITIONS.map(position=>{
+   const id=team.lineup[opponentSlot(position)-1],player=team.players[id]||{};
+   return {key:"P"+position,id,number:player.number||"",role:player.role&&player.role!=="?"&&player.role!=="L"?player.role:"",...own(id)};
+  });
+  // Noch nicht gemeldete Liberos erhalten eine vorläufige ID (nächste freie), damit die Abwehr schon zugeordnet werden kann.
+  let provisional=team.nextId;
+  rows.push(...[0,1].map(k=>{
+   const id=team.liberos[k]||null;
+   if(id)return {key:"L"+(k+1),id,number:team.players[id]?.number||"",role:"L",...own(id)};
+   const next="opp-"+provisional++;
+   return {key:"L"+(k+1),id:next,isNew:true,number:"",role:"L"};
+  }));
+ }
+ return rows;
+}
+function opponentQuickEntry(){
+ const mode=oqMode();
+ if(!mode)return toast("Gegner im Setup oder im laufenden Satz erfassen");
+ if(mode==="live"&&!canRecordBetweenRallies())return toast("Gegnerdaten nur zwischen Ballwechseln bearbeiten");
+ oq={mode,rows:oqLoad(),active:"P1",fresh:true,preview:0,error:""};
+ oq.original=JSON.stringify(oq.rows);
+ modal(`<div class="oqDialog"><div class="oqHead"><h2>Gegner schnell erfassen</h2><div class="oqHeadActions"><button type="button" id="oqCancel">Abbrechen</button><button type="button" id="oqSave" class="primary">Speichern</button></div></div><div id="oqRoot"></div></div>`);
+ $("modalBox").classList.add("oqModal");
+ $("oqCancel").onclick=()=>{oq=null;closeModal()};
+ $("oqSave").onclick=oqSave;
+ oqRender();
+}
+function oqRow(key){return oq.rows.find(row=>row.key===key)}
+function oqDefaultMap(){return normalizedDefenseMaps(st.defenseMap).Gegner}
+// Arbeitskopie der Zuordnung: Rollenstandard plus die gerade bearbeiteten Ausnahmen.
+function oqMap(){
+ const map=oqDefaultMap(),players={...(map.players||{})};
+ for(const row of oq.rows){
+  if(!row.id)continue;
+  if(row.key.startsWith("L")&&!row.number){delete players[row.id];continue}
+  const entry={};if(row.back)entry.back=row.back;if(row.front)entry.front=row.front;
+  if(Object.keys(entry).length)players[row.id]=entry;else delete players[row.id];
+ }
+ return globalThis.EVV_SCOUTING.normalizeDefenseMap({...map,players});
+}
+function oqLabel(row){return row.number?"#"+esc(row.number):"–"}
+function oqRoleDefault(row,line){
+ const family=globalThis.EVV_SCOUTING.roleFamily(row.role);
+ return family?oqDefaultMap()[line][family]:null;
+}
+function oqBaseRotation(){
+ return oq.mode==="live"?st.oppRot||1:Number($("ssOppRot")?.value)||1;
+}
+function oqLiberoAuto(){
+ return oq.mode==="live"?!!st.opponentLiberoAuto:$("ssOppAutoLibero")?$("ssOppAutoLibero").checked:true;
+}
+// Mini-Feld: Wer steht in der gewählten Gegner-Rotation wo? Libero eingerechnet.
+function oqAssignment(){
+ const api=globalThis.EVV_SCOUTING,map=oqMap(),offset=oq.preview;
+ const players=oq.rows.slice(0,6).map(row=>({id:row.id,number:row.number,role:row.role||"?"}));
+ const liberoRow=oq.rows.slice(6).find(row=>row.number);
+ const libero=oqLiberoAuto()&&liberoRow?{id:liberoRow.id,number:liberoRow.number}:null;
+ if(oq.mode==="live"&&offset===0&&st.opponentTeam?.replacement){
+  // Aktuelle Lage im Spiel: tatsächlicher Libero-Austausch aus dem Spielstand.
+  const list=RULE_POSITIONS.map(position=>{
+   const row=oq.rows[position-1],actual=opponentAt(position);
+   const lib=actual.libero?oq.rows.slice(6).find(candidate=>candidate.id===actual.id):null;
+   return lib?{id:lib.id,number:lib.number,role:"L",libero:true,position}:{id:row.id,number:row.number,role:row.role||"?",position};
+  });
+  const mbOnP1=api.roleFamily(list[0].role)==="MB";
+  return {assignment:api.defenseAssignment(list,map),note:mbOnP1?"MB auf P1 schlägt auf, nach Aufschlagverlust kommt der Libero.":""};
+ }
+ const receiving=oq.mode==="live"?st.serving:$("ssServeChoice")?.value==="EVV";
+ const liberoOnP1=offset===0?receiving:false;
+ const result=api.rotationAssignment(players,{offset,libero,map,liberoOnP1});
+ const mbOnP1=result.positions.find(entry=>entry.position===1&&api.roleFamily(entry.player.role)==="MB");
+ return {assignment:result.assignment,note:libero&&mbOnP1?"MB auf P1 schlägt auf, nach Aufschlagverlust kommt der Libero.":libero?"":oqLiberoAuto()?"Ohne Libero-Nummer steht der MB hinten selbst.":"Libero-Automatik aus."};
+}
+function oqRender(){
+ const root=$("oqRoot");if(!root||!oq)return;
+ const active=oqRow(oq.active);
+ const isLibero=oq.active.startsWith("L");
+ const slot=row=>`<button type="button" class="oqSlot${row.key===oq.active?" active":""}" data-oq-slot="${row.key}" aria-pressed="${row.key===oq.active}"><small>${row.key}</small><b>${oqLabel(row)}</b><span>${esc(row.role||"Rolle offen")}</span></button>`;
+ // Gespiegelt wie im Live-Feld: Gegner-P1 oben links, Netz unten (EVV-Sicht).
+ const court=`<div class="oqCourt" aria-label="Gegnerfeld aus EVV-Sicht, Netz unten"><div class="oqCourtRow">${["P1","P6","P5"].map(key=>slot(oqRow(key))).join("")}</div><div class="oqCourtRow">${["P2","P3","P4"].map(key=>slot(oqRow(key))).join("")}</div><div class="oqNet">NETZ · EVV-Seite unten</div><div class="oqLiberoRow">${["L1","L2"].map(key=>slot(oqRow(key))).join("")}</div></div>`;
+ const keys=["1","2","3","4","5","6","7","8","9","del","0","ok"].map(key=>`<button type="button" class="oqKey${key==="ok"?" primary":""}" data-oq-key="${key}" aria-label="${key==="del"?"Ziffer löschen":key==="ok"?"OK, weiter":"Ziffer "+key}">${key==="del"?"⌫":key==="ok"?"OK":key}</button>`).join("");
+ const roles=OQ_ROLES.map(role=>{
+  const disabled=isLibero&&role!=="L";
+  return `<button type="button" class="oqRole" data-oq-role="${role}" aria-pressed="${active.role===role}"${disabled?" disabled":""}>${role}</button>`;
+ }).join("");
+ const pad=`<div class="oqPad"><div class="oqDisplay" aria-live="polite"><small>${active.key}</small><strong id="oqNumber">${active.number?"#"+esc(active.number):"Nummer"}</strong><span>${esc(active.role||"Rolle")}</span></div><div class="oqKeys">${keys}</div><div class="oqRoles" aria-label="Rolle">${roles}</div><p class="small">Ziffern · Rolle · OK. Mit Nummer springt die Rolle direkt weiter.</p></div>`;
+ const chips=(row,line)=>{
+  const options=line==="back"?["I","VI","V"]:["II","III","IV"];
+  const standard=oqRoleDefault(row,line),value=row[line]||standard;
+  const disabled=!row.id||!standard;
+  return `<div class="oqDefChips" role="group" aria-label="${row.key} ${line==="back"?"hinten":"vorne"}">${options.map(position=>`<button type="button" data-oq-def="${row.key}|${line}|${position}" aria-pressed="${value===position}" class="${position===standard?"isDefault":""}${row[line]===position?" isCustom":""}"${disabled?" disabled":""}>${position}</button>`).join("")}</div>`;
+ };
+ const defenseRows=oq.rows.filter(row=>row.key.startsWith("P")||row.number).map(row=>`<tr data-oq-def-row="${row.key}"${row.back||row.front?' class="custom"':""}><th scope="row"><small>${row.key}</small> ${oqLabel(row)} <span>${esc(row.role||"?")}</span></th><td>${chips(row,"back")}</td><td>${row.key.startsWith("L")?'<span class="small">nur hinten</span>':chips(row,"front")}</td></tr>`).join("");
+ const {assignment,note}=oqAssignment();
+ const cell=position=>{
+  const players=assignment.slots[position];
+  const conflict=players.length>1;
+  return `<div class="oqMiniCell${conflict?" conflict":""}${players.length?"":" empty"}" data-oq-mini="${position}"><small>${position}</small><b>${players.length?players.map(player=>(player.number?"#"+esc(player.number):"?")+(player.role&&player.role!=="?"?" "+esc(globalThis.EVV_SCOUTING.roleFamily(player.role)||player.role):"")).join(" / "):"frei"}</b>${conflict?"<em>doppelt</em>":""}</div>`;
+ };
+ let rotation=oqBaseRotation();for(let i=0;i<((oq.preview%6)+6)%6;i++)rotation=ROT_NEXT[rotation];
+ const mini=`<div class="oqMini" aria-label="Wer steht wo"><div class="oqMiniHead"><button type="button" id="oqPrev" aria-label="Vorherige Rotation">◀</button><strong id="oqMiniRotation">R${rotation}${oq.preview?"":" · jetzt"}</strong><button type="button" id="oqNext" aria-label="Nächste Rotation">▶</button></div><div class="oqMiniRow">${["I","VI","V"].map(cell).join("")}</div><div class="oqMiniRow front">${["II","III","IV"].map(cell).join("")}</div><div class="oqNet small">Netz</div>${note?`<p class="small">${esc(note)}</p>`:""}${assignment.conflicts.length?`<p class="small oqWarn" role="status">Doppelt belegt: ${assignment.conflicts.join(", ")}</p>`:""}</div>`;
+ root.innerHTML=`<p class="small">${oq.mode==="live"?`Satz ${st.set} · Gegner R${st.oppRot} · gilt ab der nächsten Rallye, Undo nimmt die Speicherung zurück.`:"Startsechs in Aufschlagreihenfolge P1–P6. Gilt für den Satzstart."}</p>
+ <div class="oqQuickText"><label for="oqText">Schnelleingabe</label><input id="oqText" autocomplete="off" autocapitalize="characters" placeholder="8Z 26AA 20MB 14D 10AA 12MB L2"><button type="button" id="oqTextApply">Übernehmen</button></div>${oq.error?`<p class="small oqWarn" role="alert">${esc(oq.error)}</p>`:""}
+ <div class="oqGrid"><div class="oqEntry">${court}${pad}</div><div class="oqDefense"><h3>Abwehr zuordnen</h3>${mini}<p class="small">Vorbelegt aus der Rolle (gestrichelt). Antippen ändert nur diesen Spieler.</p><div class="tableScroll"><table class="statsTable oqDefTable"><thead><tr><th>Spieler</th><th>Hinten</th><th>Vorne</th></tr></thead><tbody>${defenseRows}</tbody></table></div></div></div>`;
+ root.querySelectorAll("[data-oq-slot]").forEach(button=>button.onclick=()=>{oq.active=button.dataset.oqSlot;oq.fresh=true;oq.error="";oqRender()});
+ root.querySelectorAll("[data-oq-key]").forEach(button=>button.onclick=()=>oqKey(button.dataset.oqKey));
+ root.querySelectorAll("[data-oq-role]").forEach(button=>button.onclick=()=>oqRole(button.dataset.oqRole));
+ root.querySelectorAll("[data-oq-def]").forEach(button=>button.onclick=()=>{
+  const [key,line,position]=button.dataset.oqDef.split("|"),row=oqRow(key);
+  row[line]=position===oqRoleDefault(row,line)||row[line]===position?undefined:position;
+  if(!row[line])delete row[line];
+  oqRender();
+ });
+ $("oqPrev").onclick=()=>{oq.preview=(oq.preview+5)%6;oqRender()};
+ $("oqNext").onclick=()=>{oq.preview=(oq.preview+1)%6;oqRender()};
+ $("oqTextApply").onclick=()=>oqApplyText($("oqText").value);
+ $("oqText").onkeydown=event=>{if(event.key==="Enter"){event.preventDefault();oqApplyText(event.target.value)}};
+}
+function oqAdvance(){
+ const index=OQ_ORDER.indexOf(oq.active);
+ oq.active=OQ_ORDER[Math.min(index+1,OQ_ORDER.length-1)];
+ oq.fresh=true;
+}
+// Vor dem Satzstart ist ein Platz nur ein Slot: Eine andere Nummer ist ein anderer Spieler, seine Ausnahme entfällt.
+// Im Spiel korrigiert die Nummer denselben Spieler (stabile ID), die Ausnahme bleibt.
+function oqSetNumber(row,number){
+ if(!number||(oq.mode==="setup"&&row.number&&row.number!==number)){delete row.back;delete row.front}
+ row.number=number;
+}
+function oqKey(key){
+ const row=oqRow(oq.active);oq.error="";
+ if(key==="ok"){oqAdvance();return oqRender()}
+ if(key==="del"){oqSetNumber(row,row.number.slice(0,-1));oq.fresh=false;return oqRender()}
+ const next=oq.fresh?key:row.number+key;
+ oqSetNumber(row,next.length>3?row.number:String(Number(next)));
+ oq.fresh=false;oqRender();
+}
+function oqRole(role){
+ const row=oqRow(oq.active);oq.error="";
+ if(row.key.startsWith("L")){if(role==="L"&&row.number)oqAdvance();return oqRender()}
+ if(role==="L"){
+  // Libero-Chip auf einem Feldplatz: Nummer wandert auf den ersten freien Libero-Platz.
+  const free=oq.rows.slice(6).find(candidate=>!candidate.number);
+  if(!row.number||!free){oq.error=row.number?"Beide Libero-Plätze sind belegt":"Zuerst die Nummer tippen";return oqRender()}
+  oqSetNumber(free,row.number);oqSetNumber(row,"");
+  oq.error=`#${free.number} als Libero ${free.key} übernommen`;
+  return oqRender();
+ }
+ if(row.role!==role){row.role=role;delete row.back;delete row.front}
+ if(row.number)oqAdvance();
+ oqRender();
+}
+function oqApplyText(text){
+ const parsed=globalThis.EVV_SCOUTING.parseLineupShortcut(text);
+ if(parsed.errors.length){oq.error=parsed.errors.join(" · ");return oqRender()}
+ if(!parsed.players.length&&!parsed.liberos.length){oq.error="Nichts erkannt. Beispiel: 8Z 26AA 20MB 14D 10AA 12MB L2";return oqRender()}
+ parsed.players.forEach((player,index)=>{
+  const row=oq.rows[index];
+  oqSetNumber(row,player.number);
+  if(player.role&&player.role!=="?"&&player.role!==row.role){row.role=player.role;delete row.back;delete row.front}
+ });
+ parsed.liberos.forEach((number,index)=>oqSetNumber(oq.rows[6+index],number));
+ oq.error="";oq.active=parsed.players.length<6?"P"+(parsed.players.length+1):parsed.liberos.length<2?"L"+(parsed.liberos.length+1):"P1";oq.fresh=true;
+ oqRender();
+ $("oqText")&&($("oqText").value=text);
+}
+function oqCheck(){
+ const numbers=oq.rows.map(row=>row.number).filter(Boolean);
+ const duplicate=numbers.find((number,index)=>numbers.indexOf(number)!==index);
+ if(duplicate)return `Trikotnummer #${duplicate} ist doppelt`;
+ if(oq.rows.some(row=>row.number&&!/^\d{1,5}$/.test(row.number)))return "Trikotnummern als Zahl eingeben";
+ return "";
+}
+function oqExceptions(){return oqMap().players||{}}
+function oqSave(){
+ if(!oq)return;
+ const problem=oqCheck();
+ if(problem){oq.error=problem;return oqRender()}
+ if(JSON.stringify(oq.rows)===oq.original){oq=null;closeModal();return toast("Gegner unverändert")}
+ return oq.mode==="setup"?oqSaveSetup():oqSaveLive();
+}
+function oqSaveSetup(){
+ if(!oqSetupAvailable()){oq=null;closeModal();return toast("Satz wurde bereits gestartet")}
+ oq.rows.slice(0,6).forEach((row,i)=>{
+  setField("ssOppNumber"+i,row.number,"input");
+  setField("ssOppRole"+i,row.role||"?");
+ });
+ [1,2].forEach(k=>setField("oppLibero"+k,oq.rows[5+k].number,"input"));
+ const setter=oq.rows.slice(0,6).find(row=>row.role==="Z"&&row.number);
+ if(setter)setField("oppSetter",setter.number,"input");
+ const next=normalizedDefenseMaps(st.defenseMap);
+ next.Gegner=globalThis.EVV_SCOUTING.normalizeDefenseMap({...next.Gegner,players:oqExceptions()});
+ st.defenseMap=next;
+ saveLocal();saveOpeningDraft();openingServePreview();
+ oq=null;closeModal();render();toast("Gegner für den Satzstart übernommen");
+}
+function oqSaveLive(){
+ if(!canRecordBetweenRallies()){oq=null;closeModal();return toast("Gegnerdaten nur zwischen Ballwechseln bearbeiten")}
+ const team=opponentTeam();
+ const before={players:clone(team.players),liberos:clone(team.liberos),nextId:team.nextId,replacement:clone(team.replacement??null),defenseMap:normalizedDefenseMaps(st.defenseMap),
+  hints:{setter:opponent.setter,liberos:clone(opponent.liberos),receivers:clone(opponent.receivers)}};
+ const fail=message=>{oq.error=message;oqRender();return false};
+ const players=clone(team.players);
+ for(const row of oq.rows.slice(0,6)){
+  if(!players[row.id])return fail(`${row.key}: Spieler nicht gefunden`);
+  players[row.id]={...players[row.id],number:row.number,role:row.role&&opponentFieldRoles().includes(row.role)?row.role:"?"};
+ }
+ const liberos=team.liberos.slice();
+ for(const row of oq.rows.slice(6)){
+  if(!row.isNew){
+   if(!row.number)return fail(`${row.key}: Ein gemeldeter Libero bleibt gemeldet. Nummer eintragen.`);
+   players[row.id]={...players[row.id],number:row.number};
+  }else if(row.number){
+   const existing=Object.values(players).find(player=>player.number===row.number);
+   if(existing)return fail(`#${row.number} ist bereits als Spieler erfasst`);
+   if(liberos.length>=2||players[row.id])return fail("Höchstens zwei Liberos");
+   players[row.id]={id:row.id,number:row.number,role:"L"};
+   liberos.push(row.id);
+  }
+ }
+ const nextId=Math.max(team.nextId,...Object.keys(players).map(id=>Number(id.slice(4))+1));
+ const numbers=Object.values(players).map(player=>player.number).filter(Boolean);
+ const duplicate=numbers.find((number,index)=>numbers.indexOf(number)!==index);
+ if(duplicate)return fail(`Trikotnummer #${duplicate} ist bereits vergeben`);
+ updateOpponentHints(team,Object.keys(players).filter(id=>team.players[id]),Object.keys(players).filter(id=>team.players[id]).map(id=>players[id].number));
+ team.players=players;team.liberos=liberos;team.nextId=nextId;
+ const next=normalizedDefenseMaps(st.defenseMap);
+ next.Gegner=globalThis.EVV_SCOUTING.normalizeDefenseMap({...next.Gegner,players:oqExceptions()});
+ st.defenseMap=next;
+ // Neu gemeldeter Libero: Automatik setzt ihn sofort für den hinteren MB ein (zwischen Ballwechseln erlaubt).
+ applyAutomaticOpponentLibero();
+ // Ereignis mit Vorher/Nachher: Undo stellt Spieler, Liberos und Zuordnung gemeinsam wieder her.
+ st.events.push({type:"opponentQuickEntry",team:"Gegner",set:st.set,rally:st.rallies.length,score:`${st.e}:${st.o}`,before,
+  after:{players:clone(players),liberos:clone(liberos),nextId:team.nextId,defenseMap:clone(next)}});
+ saveLocal();oq=null;closeModal();render();toast("Gegner gespeichert · Abwehr gilt ab der nächsten Rallye");
+ return true;
+}
+function undoOpponentQuickEntry(event){
+ if(event?.type!=="opponentQuickEntry"||event.set!==st.set||event.rally!==st.rallies.length||!st.opponentTeam)return false;
+ const team=st.opponentTeam,before=event.before;
+ team.players=clone(before.players);
+ if(Object.hasOwn(before,"replacement"))team.replacement=clone(before.replacement);team.liberos=clone(before.liberos);team.nextId=before.nextId;
+ st.defenseMap=normalizedDefenseMaps(before.defenseMap);
+ if(before.hints)Object.assign(opponent,clone(before.hints));
+ return true;
+}
+function bindOpponentQuickButton(){
+ const more=$("extraActions");
+ if(more?.insertAdjacentHTML){
+  more.insertAdjacentHTML("afterbegin",'<button id="opponentQuickMore" type="button">Gegner schnell erfassen</button>');
+  $("opponentQuickMore").onclick=opponentQuickEntry;
  }
 }
 // Optionale Platzierung des gehaltenen EVV-Angriffs (Rasterzone 1–9 mit Gegner-Feldposition).
@@ -2356,10 +2646,11 @@ function opponentTab(){
   if(defense)$("oppAttackDefense").onclick=()=>openDefenseVariant("EVV",draft.opponentAttackRoute||null);
  }
  else {
-  $("flow").innerHTML=`<h2>${esc(opponent.name)} · aktive Sechs</h2>${opponentLineupSummary()}<div class="grid3">${opponentLineupOrder.map(position=>`<button type="button" id="oppActiveP${position}" data-opp-lineup-player="${position}">${opponentLineupPlayer(position,true)}</button>`).join("")}</div>${opponentSetupHints()}<div class="grid3"><button type="button" id="oppSubFromTab" class="primary" data-act="opponentSub">Gegnerwechsel</button>${B("Gegneraufstellung","opponentCourt")}${B("Kill-Zonen und Skizze","opponentSketch")}</div>${typeof opponentAttackWatch==="function"?opponentAttackWatch():""}`;
+  $("flow").innerHTML=`<h2>${esc(opponent.name)} · aktive Sechs</h2>${opponentLineupSummary()}<div class="grid3">${opponentLineupOrder.map(position=>`<button type="button" id="oppActiveP${position}" data-opp-lineup-player="${position}">${opponentLineupPlayer(position,true)}</button>`).join("")}</div>${opponentSetupHints()}<button type="button" id="oppQuickFromTab" class="primary oqTabButton">Gegner schnell erfassen · Abwehr zuordnen</button><div class="grid3"><button type="button" id="oppSubFromTab" class="primary" data-act="opponentSub">Gegnerwechsel</button>${B("Gegneraufstellung","opponentCourt")}${B("Kill-Zonen und Skizze","opponentSketch")}</div>${typeof opponentAttackWatch==="function"?opponentAttackWatch():""}`;
   document.querySelectorAll("#flow [data-opp-lineup-player]").forEach(button=>{
    button.onclick=()=>editOpponentPlayer(Number(button.dataset.oppLineupPlayer),closeModal);
   });
+  if($("oppQuickFromTab"))$("oppQuickFromTab").onclick=opponentQuickEntry;
  }
  bindActs()
 }
@@ -3990,6 +4281,7 @@ function setupOpeningLineups(openingDraft,allowSchmidtProposal){
    ${guided?"<button id=\"ssUseSchmidtScore\" type=\"button\">24:26 als Satz-1-Ergebnis übernehmen</button>":""}
    <p class="small" id="ssPriorStatus" role="status">Satz 1: offen. Erfassung beginnt in Satz 2 bei 0:0.</p>
   </section>`;
+ const quickButton=`<div class="oqSetupEntry"><button type="button" id="oppQuickSetup" class="primary">Gegner schnell erfassen</button><span class="small">Nummern, Rollen, Libero und Abwehr auf einem Bildschirm</span></div>`;
  const opponentEditor=`<details id="ssOpponentSetup"><summary>Gegner-Startsechs P1–P6</summary><label>Gegner-App-Rotation<select id="ssOppRot">${rotationOptions(1)}</select></label><div class="grid3">${opponentDraftEditor("ss",team,team.start)}</div></details>`;
  const autoLibero=`<p><label><input id="ssAutoLibero" type="checkbox" checked> EVV-Libero automatisch einsetzen</label></p>`;
  const servingChoice=`<label>Erster Aufschlag<select id="ssServeChoice">${guided?'<option value="">Bitte wählen</option>':""}<option value="Gegner">Gegner</option><option value="EVV">EVV</option></select></label>`;
@@ -4000,7 +4292,7 @@ function setupOpeningLineups(openingDraft,allowSchmidtProposal){
   title.closest(".sectionTitle").insertAdjacentHTML("afterend",`<div id="openingLineups">
    <p class="opening-guide">${proposeR2?"R2 ist als Vorschlag gewählt. ":""}Startplätze und Aufschlag prüfen.</p>
    <div id="ssPrimaryControls" class="guided-opening-controls">${servingChoice}</div>
-   ${previewBox}<div class="guided-opening-start">${startButton}${status}</div>
+   ${previewBox}${quickButton}<div class="guided-opening-start">${startButton}${status}</div>
    ${opponentEditor}${prior}
    <details id="ssAdvancedSetup"><summary>Libero und Gegner-Grunddaten</summary>${firstSet}${autoLibero}</details>
   </div>`);
@@ -4008,7 +4300,7 @@ function setupOpeningLineups(openingDraft,allowSchmidtProposal){
   $("ssAdvancedSetup").append(extra);
   $("ssStartPositions").before($("ssEvvStartTitle"));
  }else{
-  controls.insertAdjacentHTML("afterend",`<div id="openingLineups">${firstSet}${prior}${opponentEditor}${autoLibero}${servingChoice}${previewBox}${status}${startButton}</div>`);
+  controls.insertAdjacentHTML("afterend",`<div id="openingLineups">${firstSet}${prior}${quickButton}${opponentEditor}${autoLibero}${servingChoice}${previewBox}${status}${startButton}</div>`);
  }
  $("startRotation").value=`R${st.rot}`;
  if(openingDraft){
@@ -4036,6 +4328,7 @@ function setupOpeningLineups(openingDraft,allowSchmidtProposal){
   $("ssStart").textContent=`Satz ${set} starten`;
   priorStatus();openingServePreview();
  };
+ $("oppQuickSetup").onclick=opponentQuickEntry;
  $("ssFirstSet").onchange=renderOpeningSet;
  $("ssPriorEvv").oninput=priorStatus;
  $("ssPriorOpp").oninput=priorStatus;
@@ -4839,6 +5132,9 @@ function undoLast(){
  // Bei offenem Rallye-Entwurf nur den letzten Erfassungsschritt zurücknehmen, nie die gespeicherte Rallye.
  if(draft.step)return draftHistory.length?draftBack():(draft={},clearDraftHistory(),serveObservation=null,render(),toast("Rallye-Entwurf verworfen"));
  const lastEvent=st.events[st.events.length-1];
+ if(!draft.step&&!pendingMark&&undoOpponentQuickEntry(lastEvent)){
+  st.events.pop();saveLocal();render();toast("Gegner-Schnellerfassung zurückgesetzt");return;
+ }
  if(!draft.step&&!pendingMark&&undoDefenseMap(lastEvent)){
   st.events.pop();saveLocal();render();toast("Änderung der Abwehrpositionen zurückgesetzt");return;
  }
@@ -4951,7 +5247,7 @@ $("exportData").onclick=exportData;$("importData").onclick=importData;$("printRe
  $("toEVV").onclick=()=>record("EVV");
  $("toOpp").onclick=()=>record("Gegner");
  $("toCancel").onclick=closeModal;
-};$("nextSet").onclick=prepareNextSet;bindLineupCorrection();bindFocusToggle();bindKaderButton();bindDefenseMapButton();
+};$("nextSet").onclick=prepareNextSet;bindLineupCorrection();bindFocusToggle();bindKaderButton();bindDefenseMapButton();bindOpponentQuickButton();
 
 // ---------- iPad/Safari voice layer ----------
 let voiceRec=null,voiceListening=false,voicePending=null;
