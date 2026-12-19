@@ -7,7 +7,7 @@ let st={lineup:names,roles:{johann:'Z',michael:'AA2',janik:'MB1',jonas:'D',maksy
 let values={};names.forEach((id,i)=>{values['xP'+i]={value:id};values['xR'+i]={value:st.roles[id]}});
 const ctx={ROLES:["Z","D","AA1","AA2","MB1","MB2"],st,roster,$:id=>values[id],byId:id=>roster.find(x=>x.id===id),toast:()=>{},esc:x=>x,ROT_NEXT:{5:6,6:1,1:2,2:3,3:4,4:5}};
 vm.createContext(ctx);
-vm.runInContext(['roleOf','roleOptions','lineupEditor','readLineupEditor','rotationSteps','rulePosition','courtPos','roleBaseRoute','attackRoutesFor','liberoReplacementEligible','redesignations','registeredLiberos','liberoEligible','fieldEligible'].map(extract).join('\n'),ctx);
+vm.runInContext(['roleOf','roleOptions','lineupEditor','readLineupEditor','rotationSteps','rulePosition','courtPos','roleBaseRoute','attackRoutesFor','liberoReplacementEligible','redesignations','registeredLiberos','liberoEligible','fieldEligible','liberoSlotIds'].map(extract).join('\n'),ctx);
 assert.equal(ctx.roleOf('michael'),'AA2');assert.equal(ctx.roleBaseRoute('michael'),'IV');assert.equal(ctx.roleBaseRoute('jonas'),'II');
 assert.equal(ctx.readLineupEditor('x').roles.michael,'AA2');
 values.xR1.value='AA1';assert.equal(ctx.readLineupEditor('x'),null,'doppelte Rolle muss abgelehnt werden');values.xR1.value='AA2';

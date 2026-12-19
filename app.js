@@ -61,7 +61,7 @@ const ROLES=["Z","D","AA1","AA2","MB1","MB2"];
 const defaultRoles=()=>({johann:"Z",jens:"D",michael:"AA1",arthur:"AA2",janik:"MB1",dirk:"MB2"});
 function roleOf(id){return id&&id===st.liberoOnCourt&&st.liberoActive?"L":(st.roles||{})[id]||(byId(id)||{}).role||""}
 function roleOptions(selected){return ROLES.map(r=>`<option value="${r}" ${selected===r?"selected":""}>${r}</option>`).join("")}
-function lineupEditor(prefix,ids,roles){return ids.map((id,i)=>`<label>P${i+1}<select id="${prefix}P${i}">${roster.filter(p=>(ids.includes(p.id)||fieldEligible(p.id))&&(!p.inactive||ids.includes(p.id))).map(p=>`<option value="${p.id}" ${p.id===id?"selected":""}>${esc(nm(p.id))} #${esc(jersey(p.id))}</option>`).join("")}</select><select aria-label="Rolle für Platz ${i+1}" id="${prefix}R${i}">${roleOptions(roles?.[id]||roleOf(id))}</select></label>`).join("")}
+function lineupEditor(prefix,ids,roles){return ids.map((id,i)=>`<label>P${i+1}<select id="${prefix}P${i}">${roster.filter(p=>(ids.includes(p.id)||(st.started?fieldEligible(p.id):true))&&(!p.inactive||ids.includes(p.id))).map(p=>`<option value="${p.id}" ${p.id===id?"selected":""}>${esc(nm(p.id))} #${esc(jersey(p.id))}</option>`).join("")}</select><select aria-label="Rolle für Platz ${i+1}" id="${prefix}R${i}">${roleOptions(roles?.[id]||roleOf(id))}</select></label>`).join("")}
 function readLineupEditor(prefix){const ids=[0,1,2,3,4,5].map(i=>$(prefix+"P"+i).value),roles=[0,1,2,3,4,5].map(i=>$(prefix+"R"+i).value);if(ids.some(id=>!fieldEligible(id))){toast("Nur verfügbare Feldspieler aufstellen");return null}if(new Set(ids).size!==6||new Set(roles).size!==6||!ROLES.every(r=>roles.includes(r))){toast("Sechs verschiedene Spieler und jede Rolle genau einmal wählen");return null}return {ids,roles:Object.fromEntries(ids.map((id,i)=>[id,roles[i]]))}}
 function roleForPosition(pos){const id=st.lineup[pos-1];return id?roleOf(id):""}
 const byId=id=>roster.find(p=>p.id===id), nm=id=>(byId(id)||{name:id}).name;
@@ -393,7 +393,9 @@ const validLineup=ids=>Array.isArray(ids)&&ids.length===6&&new Set(ids).size===6
 function fieldEligible(id){
  const player=byId(id);
  if(!player)return false;
- return st.started?!registeredLiberos("EVV").includes(id):player.role!=="L";
+ // Libero gilt pro Spiel: Vor dem Start entscheidet die Meldung in Libero 1/2, nicht die Grundrolle.
+ // So kann ein Stamm-Libero als Außenangreifer spielen und ein Außenangreifer Libero sein.
+ return st.started?!registeredLiberos("EVV").includes(id):!liberoSlotIds().includes(id);
 }
 // Die Kaderrolle „L“ darf einen Feldspieler des laufenden Spiels nicht zum Libero machen.
 // Betroffene Spieler bekommen für diese Sitzung ihre Rolle aus dem Spielstand oder der festen Liste.
@@ -1162,7 +1164,7 @@ function editOpponentLibero(position,back=()=>opponentCourt(true)){
   if(direct&&players.length)$("oppLExpulsionSwitch").onclick=()=>record(players[0],target,false,false,null,true);
  }
 }
-function attackers(){return active().filter(id=>{const p=byId(id);return p&&roleOf(id)!=="Z"&&p.role!=="L"&&!st.liberoIds.includes(id)})}
+function attackers(){return active().filter(id=>{const p=byId(id);return p&&roleOf(id)!=="Z"&&!st.liberoIds.includes(id)})}
 function roleBaseRoute(id){
  const r=roleOf(id);
  if(r.startsWith("MB"))return "III";
@@ -1203,7 +1205,7 @@ function setupUI({allowSchmidtProposal=false,restoreDraft=true}={}){
  }
  [1,2].forEach(i=>{const selected=st.liberoIds[i-1]||"";const slot=$("evvLiberoSlot"+i);if(slot)slot.innerHTML=liberoCandidateOptions(selected);const el=$("evvLiberoName"+i);if(el)el.value=selected&&["amar","alex"].includes(selected)?nm(selected):""});setupLiberoSelectors();
  $("startSix").innerHTML=lineupEditor("ss",st.lineup);
- const repl=$("evvLiberoReplaces");if(repl){repl.innerHTML=`<option value="">Niemand</option>`+roster.filter(p=>p.role!=="L"&&!p.inactive).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} #${jersey(p.id)}</option>`).join("")}
+ const repl=$("evvLiberoReplaces");if(repl){repl.innerHTML=`<option value="">Niemand</option>`+roster.filter(p=>!liberoSlotIds().includes(p.id)&&!p.inactive).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} #${jersey(p.id)}</option>`).join("")}
  const jerseys=$("editEvvJerseysSetup");
  if(jerseys)jerseys.onclick=()=>editEvvJerseys();
  setupOpeningLineups(openingDraft,allowSchmidtProposal);
@@ -5009,7 +5011,6 @@ function placeEvvPlayer(id,target){
   setField("evvLiberoSlot"+k,id);
   return true;
  }
- if(player.role==="L"){toast("Libero über Libero 1 oder 2 melden");return false}
  const i=Number(target.slice(1))-1,from=ids.indexOf(id);
  if(from===i)return true;
  for(const k of [1,2])if($("evvLiberoSlot"+k)?.value===id)setField("evvLiberoSlot"+k,"");

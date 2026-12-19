@@ -153,9 +153,16 @@ test('Kader: pflegen, aus SAMS einfügen, per Antippen aufstellen, Bank im Spiel
   await tap('[data-kader-target="P5"]');
   assert.equal(await value('#ssP4'), 'johann');
   assert.equal(await value('#ssR4'), 'Z');
+  // Libero gilt pro Spiel: Der Stamm-Libero darf als Feldspieler aufgestellt werden.
+  const previousP1 = await value('#ssP0');
   await tap('[data-kader-pick="amar"]');
   await tap('[data-kader-target="P1"]');
-  assert.equal(await page.locator('#toast').innerText(), 'Libero über Libero 1 oder 2 melden');
+  assert.equal(await value('#ssP0'), 'amar');
+  // Zurück: bisherigen P1 wieder einsetzen, Anmol als Libero melden.
+  await tap(`[data-kader-pick="${previousP1}"]`);
+  await tap('[data-kader-target="P1"]');
+  assert.equal(await value('#ssP0'), previousP1);
+  await tap('[data-kader-pick="amar"]');
   await tap('[data-kader-target="L1"]');
   assert.equal(await value('#evvLiberoSlot1'), 'amar');
   const roles = await page.locator('#startSix select[id^="ssR"]').evaluateAll(list => list.map(select => select.value).sort());

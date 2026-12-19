@@ -1,5 +1,12 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.13 · Nachtrag Libero pro Spiel
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Libero frei wählbar | Vor dem Start entscheidet die Meldung in Libero 1/2, nicht die Grundrolle: Ein Stamm-Libero (z. B. Anmol) kann Außenangreifer spielen, ein Außenangreifer (z. B. Felix) Libero sein. Angriffsliste und Libero-Ersatzauswahl folgen der Meldung des Spiels. [Browsertest](tests/libero-wahl.browser.cjs) |
+| Regression | 133 Node-Tests, 92 Chromium-Tests, fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+
 ## Version dev.13 · Kader, Matchplan-Soll und Update
 
 | Prüfpunkt | Nachweis |
