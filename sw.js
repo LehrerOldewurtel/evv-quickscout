@@ -1,4 +1,4 @@
-importScripts('./version.js?v=qs2-dev121');
+importScripts('./version.js?v=qs2-dev13');
 
 // Update-Strategie (ab dev.12.1, siehe docs/UPDATE.md):
 // - Seitenaufrufe (index.html, start.html, spiel.html) gehen zuerst ins Netz, nach
@@ -11,13 +11,13 @@ importScripts('./version.js?v=qs2-dev121');
 const SCOPE=new URL(self.registration.scope);
 const CACHE_PREFIX='evv-quickscout:'+SCOPE.pathname+':v';
 const CACHE=CACHE_PREFIX+String(globalThis.EVV_VERSION).replaceAll('.','-');
-const ASSET_TAG='qs2-dev121';
+const ASSET_TAG='qs2-dev13';
 const NAVIGATION_TIMEOUT=3000;
 const LAUNCHERS=new Set(['start.html','spiel.html']);
 const PAGES=new Set(['','index.html',...LAUNCHERS]);
 const ASSETS=new Set([
  'index.html',...LAUNCHERS,'styles.css','quickscout-theme.css','live-ux.css','version.js','app.js','compact.js','manifest.webmanifest',
- 'formationen.js','court-board.js','court-board.css','scouting-analysis.js','matchplan.js','matchplan.css','video-entry.js','video-entry.css',
+ 'roster.js','formationen.js','court-board.js','court-board.css','scouting-analysis.js','matchplan.js','matchplan.css','video-entry.js','video-entry.css',
 ]);
 
 self.addEventListener('install',event=>{
