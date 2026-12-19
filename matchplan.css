@@ -150,3 +150,27 @@
   #trainingReport h3 { break-after: avoid; }
   #trainingReport button[data-training-route] { display: none; }
 }
+
+/* ---------- dev.13: Plan · Soll-Vorgaben und Soll/Ist ---------- */
+body.planBeforeGame #setup { display: none; }
+.targetPlan { text-align: left; }
+.targetPlan h3 small { font-weight: 400; }
+.targetPlan select,
+.targetPlan input,
+.targetPlan button,
+.planOffer button { min-height: 48px; }
+.targetPlan .planTable select { width: 100%; min-width: 7.5rem; }
+.targetPlan .planTable th[scope="row"] { white-space: nowrap; }
+.planNumbers { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin: .5rem 0; }
+.planNumbers label { flex: 1 1 12rem; }
+.planNumbers p { flex: 1 1 100%; margin: 0; }
+.planRoutes { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.planOffer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0;
+  padding: .5rem .75rem; border-radius: 12px; border: 1px solid var(--accent, #9dcaff); background: rgb(157 202 255 / .1); }
+.planOffer[hidden] { display: none; }
+.planOffer p { margin: 0; flex: 1 1 14rem; }
+.servePlanHint.planLine { border-left-color: var(--accent, #9dcaff); background: rgb(157 202 255 / .12); }
+.servePlanHint.planLine + .servePlanHint { font-size: .88rem; padding-top: .3rem; padding-bottom: .3rem; }
+.servePlanHint.planCheckLine { border-left-color: #f0a35a; background: rgb(240 163 90 / .16); }
+.planCheck { color: #ffc58f; text-transform: none; }
+.timeoutQuick [data-quick="plan"] { border-left: 4px solid var(--accent, #9dcaff); padding-left: .5rem; }
