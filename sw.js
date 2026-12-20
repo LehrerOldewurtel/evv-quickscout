@@ -1,4 +1,4 @@
-importScripts('./version.js?v=qs2-dev13');
+importScripts('./version.js?v=qs2-dev131');
 
 // Update-Strategie (ab dev.12.1, siehe docs/UPDATE.md):
 // - Seitenaufrufe (index.html, start.html, spiel.html) gehen zuerst ins Netz, nach
@@ -15,7 +15,7 @@ importScripts('./version.js?v=qs2-dev13');
 const SCOPE=new URL(self.registration.scope);
 const CACHE_PREFIX='evv-quickscout:'+SCOPE.pathname+':v';
 const CACHE=CACHE_PREFIX+String(globalThis.EVV_VERSION).replaceAll('.','-');
-const ASSET_TAG='qs2-dev13';
+const ASSET_TAG='qs2-dev131';
 const NAVIGATION_TIMEOUT=3000;
 // Höchstdauer für das Vorladen der Assets einer neueren index.html (langsames Hallen-WLAN).
 const STAGING_TIMEOUT=20000;

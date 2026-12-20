@@ -4842,7 +4842,18 @@ function afterKaderChange(){
   openingDraftBaseline=null;
   saveOpeningDraft();
   setupUI({restoreDraft:true});
- }else renderKaderPlacement();
+ }else{
+  renderKaderPlacement();
+  // Im laufenden Spiel gelten geänderte Kadernummern sofort (IDs bleiben, Nummern sind nur Anzeige).
+  if(st.started&&kader){
+   const next={...st.evvJerseys};
+   for(const entry of kader.evv)if(entry.active!==false&&entry.number&&byId(entry.id))next[entry.id]=String(entry.number);
+   try{
+    const numbers=validatedEvvJerseys(id=>next[id]??jersey(id,false));
+    if(JSON.stringify(numbers)!==JSON.stringify(st.evvJerseys)){st.evvJerseys=numbers;toast("Kadernummern ins laufende Spiel übernommen")}
+   }catch(error){toast("Kadernummern nicht übernommen: "+error.message)}
+  }
+ }
  render(st.started);
 }
 
