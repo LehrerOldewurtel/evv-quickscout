@@ -28,7 +28,7 @@ const workers = navigator.serviceWorker;
 if (!workers?.controller) {
  go();
 } else {
- const script = new URL("./sw.js?v=qs2-dev13", location.href).href;
+ const script = new URL("./sw.js?v=qs2-dev131", location.href).href;
  const forward = () => { if (workers.controller?.scriptURL === script) go(); };
  const showLink = () => {
   document.getElementById("status").textContent = "Die Aktualisierung dauert. Du kannst das Spiel mit der geladenen Version öffnen.";
