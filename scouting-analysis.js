@@ -411,13 +411,13 @@
 
   // Aufschlag-Matchplan: Wer nimmt beim Gegner in welcher Rotation mit welchem EVV-Aufschlag schlecht an?
   // Druck = Ass oder gegnerische Annahme A0/A1. Breakpoint = EVV gewinnt die Rallye nach eigenem Aufschlag.
-  function servePlan(rallies, { set = null, minSample = SMALL_SAMPLE, minCombo = 2 } = {}) {
-    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
-    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
-    const isRotation = value => Number.isInteger(value) && value >= 1 && value <= 6;
-    const rows = serveAttempts(sample).filter(serve => serve.side === 'EVV').map(serve => {
+  const isRotation = value => Number.isInteger(value) && value >= 1 && value <= 6;
+  // EVV-Aufschläge mit Empfänger, Gegner-Rotation, Druck und Breakpoint (gemeinsam für servePlan und Soll/Ist).
+  function evvServeRows(sample) {
+    return serveAttempts(sample).filter(serve => serve.side === 'EVV').map(serve => {
       const chain = serve.rally.chain || [];
-      const reception = serve.result === 'IN'
+      // Ein Ass kann mit der A0-Annahme des getroffenen Spielers erfasst sein: dieser ist dann der Empfänger.
+      const reception = ['IN', 'ACE'].includes(serve.result)
         ? chain.find(contact => contact.type === 'Reception' && contact.side === 'Gegner') || null : null;
       const position = Number.isInteger(reception?.position) && reception.position >= 1 && reception.position <= 6 ? reception.position : null;
       const number = String(reception?.player ?? '').match(/^#?([1-9]\d{0,4})$/)?.[1] || null;
@@ -432,6 +432,12 @@
         breakpoint: ['EVV', 'Gegner'].includes(serve.rally.winner) ? serve.rally.winner === 'EVV' : null,
       };
     });
+  }
+
+  function servePlan(rallies, { set = null, minSample = SMALL_SAMPLE, minCombo = 2 } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const rows = evvServeRows(sample);
     const metrics = list => {
       const inPlay = list.filter(row => row.result !== 'ERROR');
       const rated = inPlay.filter(row => row.quality || row.result === 'ACE');
@@ -689,6 +695,21 @@
     return DEFENSE_ROLES.includes(value) ? value : null;
   }
 
+  // Spielerbezogene Ausnahmen (dev.13): players = { [Spieler-ID]: { back?: 'I'|'V'|'VI', front?: 'II'|'III'|'IV' } }.
+  // Ungültige Einträge entfallen; ohne gültige Ausnahme fehlt der Schlüssel (Form alter Spielstände bleibt gleich).
+  const PLAYER_KEY = /^[A-Za-z0-9_#:.-]{1,40}$/;
+  function normalizePlayerExceptions(players) {
+    if (!players || typeof players !== 'object' || Array.isArray(players)) return null;
+    const entries = Object.entries(players).flatMap(([id, entry]) => {
+      if (!PLAYER_KEY.test(id) || !entry || typeof entry !== 'object') return [];
+      const clean = {};
+      if (BACK_POSITIONS.includes(entry.back)) clean.back = entry.back;
+      if (FRONT_POSITIONS.includes(entry.front)) clean.front = entry.front;
+      return Object.keys(clean).length ? [[id, clean]] : [];
+    });
+    return entries.length ? Object.fromEntries(entries) : null;
+  }
+
   // Fehlende oder ungültige Einträge fallen auf den Standard zurück (Migration alter Spielstände).
   function normalizeDefenseMap(map) {
     const source = map && typeof map === 'object' ? map : {};
@@ -696,19 +717,95 @@
       const value = source[row]?.[role];
       return [role, allowed.includes(value) ? value : DEFAULT_DEFENSE_MAP[row][role]];
     }));
-    return { back: pick('back', BACK_POSITIONS), front: pick('front', FRONT_POSITIONS) };
+    const result = { back: pick('back', BACK_POSITIONS), front: pick('front', FRONT_POSITIONS) };
+    const players = normalizePlayerExceptions(source.players);
+    if (players) result.players = players;
+    return result;
   }
 
   // Abwehrposition eines Spielers aus Rolle und Regelplatz 1–6.
   // Ohne Regelplatz ist die Reihe offen: nur der Libero (immer hinten) wird zugeordnet, sonst null.
-  function defensePositionFor(role, position = null, map = null) {
+  // playerId: Eine spielerbezogene Ausnahme (map.players) hat Vorrang vor der Rollenzuordnung (custom: true).
+  function defensePositionFor(role, position = null, map = null, playerId = null) {
     const family = roleFamily(role);
     if (!family) return null;
     const normalized = normalizeDefenseMap(map);
     const known = Number.isInteger(position) && position >= 1 && position <= 6;
     if (!known && family !== 'L') return null;
-    const back = family === 'L' || [1, 5, 6].includes(position);
-    return { position: normalized[back ? 'back' : 'front'][family], assumed: false };
+    const row = family === 'L' || [1, 5, 6].includes(position) ? 'back' : 'front';
+    const custom = playerId != null ? normalized.players?.[playerId]?.[row] : null;
+    if (custom) return { position: custom, assumed: false, custom: true };
+    return { position: normalized[row][family], assumed: false };
+  }
+
+  // Wer steht wo? players = [{ id, role, position (Regelplatz 1–6) }] einer Mannschaft.
+  // Liefert je Feldposition I–VI die zugeordneten Spieler und doppelt bzw. nicht belegte Positionen.
+  function defenseAssignment(players, map = null) {
+    const slots = Object.fromEntries(DEFENSE_POSITIONS.map(position => [position, []]));
+    for (const player of players || []) {
+      const defense = defensePositionFor(player?.role, player?.position ?? null, map, player?.id ?? null);
+      if (defense) slots[defense.position].push({ ...player, custom: !!defense.custom });
+    }
+    const conflicts = DEFENSE_POSITIONS.filter(position => slots[position].length > 1);
+    const empty = DEFENSE_POSITIONS.filter(position => !slots[position].length);
+    return { slots, conflicts, empty };
+  }
+
+  // ---------- dev.13: Gegner schnell erfassen ----------
+  // Schnelleingabe „8Z 26AA 20MB 14D 10AA 12MB L2“: Feldspieler in Aufschlagreihenfolge P1–P6, Liberos als L2 oder 2L.
+  // Rollen-Kürzel: Z, D, AA, MB, L (auch Varianten wie S/ZU, DIA/OP, A/AU/OH, M/MI). Nur Nummer = Rolle unverändert.
+  const ROLE_ALIASES = Object.freeze({ Z: 'Z', ZU: 'Z', S: 'Z', D: 'D', DIA: 'D', DI: 'D', OP: 'D', AA: 'AA', A: 'AA', AU: 'AA', OH: 'AA',
+    MB: 'MB', M: 'MB', MI: 'MB', L: 'L', LI: 'L', '?': '?' });
+  function parseLineupShortcut(text) {
+    const players = [];
+    const liberos = [];
+    const errors = [];
+    const seen = new Set();
+    const tokens = String(text ?? '').trim().split(/[\s,;]+/).filter(Boolean);
+    for (const raw of tokens) {
+      const token = raw.replace(/^#/, '').toUpperCase();
+      const libero = /^(?:L|LI)[-:]?#?(\d{1,3})$/.exec(token);
+      const field = /^(\d{1,3})[-:/]?([A-Z?]*)$/.exec(token);
+      let number = null;
+      let role = null;
+      if (libero) { number = libero[1]; role = 'L'; }
+      else if (field) {
+        number = field[1];
+        role = field[2] ? ROLE_ALIASES[field[2]] || null : '';
+        if (role === null) { errors.push(`Rolle in „${raw}“ unbekannt`); continue; }
+      } else { errors.push(`„${raw}“ nicht erkannt`); continue; }
+      number = String(Number(number));
+      if (seen.has(number)) { errors.push(`#${number} doppelt`); continue; }
+      seen.add(number);
+      if (role === 'L') {
+        if (liberos.length >= 2) { errors.push(`Höchstens zwei Liberos (#${number})`); continue; }
+        liberos.push(number);
+      } else {
+        if (players.length >= 6) { errors.push(`Mehr als sechs Feldspieler (#${number})`); continue; }
+        players.push({ number, role: role || null });
+      }
+    }
+    return { players, liberos, errors };
+  }
+
+  // Gegner-Sechs nach offset Rotationen (Aufschlagwechseln) mit eingerechnetem Libero.
+  // players = 6 Einträge P1–P6 { id, number, role }; libero = { id, number } oder null.
+  // Der Libero ersetzt den MB hinten (P5/P6, P1 nur wenn liberoOnP1, also bei Annahme), sofern genau zwei MB auf dem Feld sind.
+  function rotationAssignment(players, { offset = 0, libero = null, map = null, liberoOnP1 = true } = {}) {
+    const six = Array.from({ length: 6 }, (_, index) => players?.[index] || {});
+    const steps = ((Number(offset) || 0) % 6 + 6) % 6;
+    const positions = [1, 2, 3, 4, 5, 6].map(position => ({ position, player: { ...six[(position - 1 + steps) % 6] } }));
+    let replaced = null;
+    const middles = positions.filter(entry => roleFamily(entry.player.role) === 'MB');
+    if (libero && (libero.id || libero.number) && middles.length === 2) {
+      const back = middles.find(entry => [5, 6].includes(entry.position) || (entry.position === 1 && liberoOnP1));
+      if (back) {
+        replaced = { position: back.position, player: back.player };
+        back.player = { id: libero.id || null, number: libero.number || '', role: 'L', libero: true, replaces: back.player };
+      }
+    }
+    const list = positions.map(entry => ({ ...entry.player, position: entry.position }));
+    return { positions, replaced, assignment: defenseAssignment(list, map) };
   }
 
   // Regelplatz alter Kontakte aus der Startsechs: Die Rolle bleibt beim Wechsel am Platz (Z, D, AA1, AA2, MB1, MB2).
@@ -771,7 +868,7 @@
         const libero = Object.values(rally.evvRoles || {}).includes('L');
         const middleFront = !stored && !position && roleFamily(role) === 'MB' && libero
           ? { position: normalizeDefenseMap(map).front.MB, assumed: true } : null;
-        const fromRole = stored || middleFront || defensePositionFor(role, position, map);
+        const fromRole = stored || middleFront || defensePositionFor(role, position, map, id);
         const derived = fromRole && !stored && derivedPosition ? { ...fromRole, assumed: true } : fromRole;
         const reception = contact.type === 'Reception';
         const quality = (reception ? receptionQualities : defenseQualities).includes(contact.quality) ? contact.quality : null;
@@ -833,11 +930,8 @@
   // Unser Angriff: Ergebnis je Angreifer, Weg, Annahmequalität und Platzierung auf der Gegnerseite.
   // Gehaltener Angriff (CONTINUE/BLOCK_TOUCH) + Gegnerabwehr D3/D2 = „zu einfach“, D1/D0 = „Druck“.
   // targetZone = Zielzone im 9er-Raster (Standard 5 = Mitte des Gegnerfelds), im Matchplan einstellbar.
-  function attackPlacement(rallies, { set = null, minSample = SMALL_SAMPLE, targetZone = 5 } = {}) {
-    const goal = Number.isInteger(targetZone) && targetZone >= 1 && targetZone <= 9 ? targetZone : 5;
-    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
-    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
-    const small = total => total > 0 && total < minimum;
+  // Einzelne EVV-Angriffe mit Weg, Herkunft, Ergebnis und Rasterzone (gemeinsam für attackPlacement und Soll/Ist).
+  function placementRows(sample) {
     const rows = [];
     for (const rally of sample) {
       const chain = rally.chain || [];
@@ -863,7 +957,11 @@
         const defenseQuality = defenseQualities.includes(opponentDefense?.quality) ? opponentDefense.quality : null;
         const zoneValue = contact.placementZone ?? (index === lastAttack && pointResults.has(result) && rally.winner === 'EVV' ? rally.targetZone : null);
         const zone = Number.isInteger(zoneValue) && zoneValue >= 1 && zoneValue <= 9 ? zoneValue : null;
-        const target = DEFENSE_POSITIONS.includes(opponentDefense?.defensePosition) ? opponentDefense.defensePosition : zoneToDefensePosition(zone);
+        // Ohne gespeicherte Position und Zone: zuständige Position aus Regelplatz, Rolle und spielerbezogener Ausnahme.
+        const opponentPosition = Number.isInteger(opponentDefense?.position) ? opponentDefense.position : null;
+        const fromPlayer = opponentDefense && opponentPosition
+          ? defensePositionFor(opponentDefense.role, opponentPosition, map, opponentDefense.playerId || null)?.position || null : null;
+        const target = DEFENSE_POSITIONS.includes(opponentDefense?.defensePosition) ? opponentDefense.defensePosition : zoneToDefensePosition(zone) || fromPlayer;
         const outcome = result === 'KILL' ? 'kill' : result === 'BLOCK_OUT' ? 'blockOut' : result === 'ERROR' ? 'error' : result === 'BLOCKED' ? 'blocked'
           : defenseQuality ? (['D3', 'D2'].includes(defenseQuality) ? 'easy' : 'pressure') : 'open';
         const opponentRole = roleFamily(opponentDefense?.role);
@@ -875,6 +973,15 @@
         });
       });
     }
+    return rows;
+  }
+
+  function attackPlacement(rallies, { set = null, minSample = SMALL_SAMPLE, targetZone = 5 } = {}) {
+    const goal = Number.isInteger(targetZone) && targetZone >= 1 && targetZone <= 9 ? targetZone : 5;
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const small = total => total > 0 && total < minimum;
+    const rows = placementRows(sample);
     const outcomes = ['kill', 'blockOut', 'pressure', 'easy', 'error', 'blocked', 'open'];
     const stats = list => ({
       total: list.length, ...Object.fromEntries(outcomes.map(name => [name, list.filter(row => row.outcome === name).length])),
@@ -917,8 +1024,130 @@
     };
   }
 
-  const api = Object.freeze({ SMALL_SAMPLE, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
-    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, defensePositionFor, zoneToDefensePosition, defenseByPosition, attackPlacement });
+  // ---------------------------------------------------------------------------
+  // dev.13: Soll/Ist für die Plan-Vorgaben des Matchplans.
+  // resolve({ opponentRotation, serverId }) liefert das geplante Ziel { receiver, zone, kind } oder null
+  // (siehe EVV_MATCHPLAN.resolveServePlan). numberOf(playerId) ergänzt fehlende Nummern aus der Gegnerliste.
+  function planBucket() {
+    return {
+      serves: 0, planned: 0, hit: 0, miss: 0, unknown: 0, errors: 0,
+      receiver: { planned: 0, hit: 0, known: 0 }, zone: { planned: 0, hit: 0, known: 0 }, kind: { planned: 0, hit: 0, known: 0 },
+      hitResult: { rated: 0, pressure: 0, aces: 0, breakpoints: 0, decided: 0 },
+      missResult: { rated: 0, pressure: 0, aces: 0, breakpoints: 0, decided: 0 },
+    };
+  }
+  function addResult(result, row) {
+    if (row.result !== 'ERROR' && (row.quality || row.result === 'ACE')) {
+      result.rated++;
+      if (row.pressure) result.pressure++;
+    }
+    if (row.result === 'ACE') result.aces++;
+    if (typeof row.breakpoint === 'boolean') { result.decided++; if (row.breakpoint) result.breakpoints++; }
+  }
+  // Trifft der Aufschlag den geplanten Annahmespieler? true/false, null = nicht feststellbar.
+  function receiverHit(row, receiver, numberOf) {
+    if (!receiver || !['IN', 'ACE'].includes(row.result)) return null;
+    if (receiver.number) {
+      const number = row.receiverNumber || (row.receiverId ? numberOf?.(row.receiverId) : null) || null;
+      return number ? String(number) === receiver.number : null;
+    }
+    return row.receiverPosition ? row.receiverPosition === receiver.position : null;
+  }
+  function servePlanCompliance(rallies, { set = null, resolve, numberOf, minSample = SMALL_SAMPLE } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const total = planBucket();
+    const rotations = [1, 2, 3, 4, 5, 6].map(rotation => ({ rotation, ...planBucket() }));
+    const servers = new Map();
+    let unplanned = 0;
+    const serveRows = evvServeRows(sample);
+    for (const row of serveRows) {
+      const plan = typeof resolve === 'function' ? resolve({ opponentRotation: row.opponentRotation, serverId: row.playerId }) : null;
+      const buckets = [total, row.opponentRotation ? rotations[row.opponentRotation - 1] : null];
+      if (row.playerId) {
+        if (!servers.has(row.playerId)) servers.set(row.playerId, { playerId: row.playerId, ...planBucket() });
+        buckets.push(servers.get(row.playerId));
+      }
+      const targeted = Boolean(plan && (plan.receiver || plan.zone));
+      if (!targeted) unplanned++;
+      const receiver = targeted && plan.receiver ? receiverHit(row, plan.receiver, numberOf) : null;
+      const zone = targeted && plan.zone && row.result !== 'ERROR' && row.serveTargetZone ? row.serveTargetZone === plan.zone : null;
+      const kind = plan?.kind && row.serveKind ? row.serveKind === plan.kind : null;
+      // Gesamttreffer: Annahmespieler, wenn geplant und feststellbar, sonst Zone.
+      const overall = !targeted || row.result === 'ERROR' ? null : plan.receiver && receiver !== null ? receiver : plan.zone ? zone : receiver;
+      for (const bucket of buckets.filter(Boolean)) {
+        bucket.serves++;
+        if (plan?.kind) { bucket.kind.planned++; if (kind !== null) { bucket.kind.known++; if (kind) bucket.kind.hit++; } }
+        if (!targeted) continue;
+        bucket.planned++;
+        if (plan.receiver) { bucket.receiver.planned++; if (receiver !== null) { bucket.receiver.known++; if (receiver) bucket.receiver.hit++; } }
+        if (plan.zone) { bucket.zone.planned++; if (zone !== null) { bucket.zone.known++; if (zone) bucket.zone.hit++; } }
+        if (row.result === 'ERROR') { bucket.errors++; continue; }
+        if (overall === true) { bucket.hit++; addResult(bucket.hitResult, row); }
+        else if (overall === false) { bucket.miss++; addResult(bucket.missResult, row); }
+        else bucket.unknown++;
+      }
+    }
+    return {
+      set, minSample: minimum, ...total, unplanned,
+      unknownRotation: serveRows.filter(row => !row.opponentRotation).length,
+      rotations, servers: [...servers.values()].sort((a, b) => b.serves - a.serves),
+    };
+  }
+
+  // Wie nimmt ein (geplantes) Ziel an? Für den Hinweis „Plan prüfen“ im Spiel.
+  // Ziel mit Annahmespieler: alle Aufschläge auf diesen Spieler; sonst alle Aufschläge in die Zone.
+  function serveTargetStats(rallies, target, { set = null, numberOf, minSample = SMALL_SAMPLE } = {}) {
+    if (!target || (!target.receiver && !target.zone)) return null;
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const rows = evvServeRows(sample).filter(row => target.receiver ? receiverHit(row, target.receiver, numberOf) === true
+      : row.result !== 'ERROR' && row.serveTargetZone === target.zone);
+    const rated = rows.filter(row => row.quality || row.result === 'ACE');
+    const perfect = rated.filter(row => row.perfect).length;
+    const pressure = rated.filter(row => row.pressure).length;
+    // „Plan prüfen“: ab Mindeststichprobe mindestens die Hälfte A3 und höchstens jeder fünfte Aufschlag mit Druck.
+    const check = rated.length >= minimum && perfect * 2 >= rated.length && pressure * 5 <= rated.length;
+    return { by: target.receiver ? 'receiver' : 'zone', count: rows.length, rated: rated.length, perfect, pressure, minSample: minimum,
+      smallSample: rated.length < minimum, check };
+  }
+
+  const PLAN_ROUTE_ORDER = ['IV', 'III', 'II', 'I', 'PIPE'];
+  // Angriffe in die geplante Zielzone (je Weg eigene Zone möglich, sonst allgemeine Zielzone).
+  function attackPlanCompliance(rallies, { set = null, targetZone = 5, routeZones = {}, minSample = SMALL_SAMPLE } = {}) {
+    const sample = set == null ? rallies : rallies.filter(rally => rally.set === set);
+    const minimum = Number.isInteger(minSample) && minSample > 0 ? minSample : SMALL_SAMPLE;
+    const fallback = Number.isInteger(targetZone) && targetZone >= 1 && targetZone <= 9 ? targetZone : 5;
+    const zoneFor = route => {
+      const zone = routeZones?.[route];
+      return Number.isInteger(zone) && zone >= 1 && zone <= 9 ? zone : fallback;
+    };
+    const bucket = () => ({ total: 0, withZone: 0, hit: 0, kill: 0, pressure: 0, easy: 0, missKill: 0 });
+    const add = (target, row, planned) => {
+      target.total++;
+      if (!row.zone) return;
+      target.withZone++;
+      const killed = ['kill', 'blockOut'].includes(row.outcome);
+      if (row.zone === planned) {
+        target.hit++;
+        if (killed) target.kill++;
+        if (row.outcome === 'pressure') target.pressure++;
+        if (row.outcome === 'easy') target.easy++;
+      } else if (killed) target.missKill++;
+    };
+    const total = bucket();
+    const routes = [...PLAN_ROUTE_ORDER, 'offen'].map(route => ({ route, zone: route === 'offen' ? fallback : zoneFor(route),
+      planned: route !== 'offen' && Number.isInteger(routeZones?.[route]), ...bucket() }));
+    for (const row of placementRows(sample)) {
+      const planned = row.route === 'offen' ? fallback : zoneFor(row.route);
+      add(total, row, planned);
+      add(routes.find(entry => entry.route === row.route), row, planned);
+    }
+    return { set, minSample: minimum, targetZone: fallback, ...total, missingZone: total.total - total.withZone,
+      routes: routes.filter(entry => entry.total || entry.planned) };
+  }
+  const api = Object.freeze({ SMALL_SAMPLE, servePlanCompliance, serveTargetStats, attackPlanCompliance, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
+    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, normalizePlayerExceptions, defensePositionFor, defenseAssignment, parseLineupShortcut, rotationAssignment, zoneToDefensePosition, defenseByPosition, attackPlacement });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

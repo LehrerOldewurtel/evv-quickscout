@@ -1,5 +1,49 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.13 · Nachtrag Libero pro Spiel
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Libero frei wählbar | Vor dem Start entscheidet die Meldung in Libero 1/2, nicht die Grundrolle: Ein Stamm-Libero (z. B. Anmol) kann Außenangreifer spielen, ein Außenangreifer (z. B. Felix) Libero sein. Angriffsliste und Libero-Ersatzauswahl folgen der Meldung des Spiels. [Browsertest](tests/libero-wahl.browser.cjs) |
+| Regression | 133 Node-Tests, 92 Chromium-Tests, fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+
+## Version dev.13 · Kader, Matchplan-Soll und Update
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Kader | Geräteweiter Kader für EVV und Gegner (`qs.kader.v1`), Einfügen aus SAMS-Spielberichten mit Vorschau, Aufstellen per Antippen, Bank im Spiel, Kader im JSON-Export und -Import. Die Kaderrolle „L“ ist nur die Vorbelegung für neue Spiele. Im Spiel gilt die Libero-Meldung des Spielstands, deshalb kann je Spiel ein anderer Spieler mit eigener Nummer Libero sein. [Unit-Tests](tests/roster.test.js), [Browsertest](tests/roster.browser.cjs) |
+| Matchplan-Soll | Soll-Vorgaben je Gegner-Rotation und Aufschläger (Annahmespieler, Zone, Art), Live-Planzeile, Soll/Ist mit Nennern, Hinweis „Plan prüfen“, Auszeit, Wiederverwendung je Gegner. Asse mit erfasster A0-Annahme zählen auf den getroffenen Spieler. [Unit-Tests](tests/matchplan-soll.test.js), [Browsertest](tests/matchplan-soll.browser.cjs), [Beschreibung](docs/MATCHPLAN_PRUEFUNG.md) |
+| Update | Seiten zuerst aus dem Netz, neue Seite nur mit vollständig geladenen Dateien ihrer Version, Installation über versionierte Adressen, Hinweis „Neue Version verfügbar“ ohne automatisches Neuladen. [Beschreibung](docs/UPDATE.md), [Browsertests](tests/update-strategy.browser.cjs), [404-Fall](tests/update-staging.browser.cjs) |
+| Chromium | 128 Node-Tests, 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte und 86 Chromium-Tests (einschließlich der Prüftests) bestanden. |
+| WebKit | **NICHT GETESTET.** In der Prüfumgebung war keine WebKit-Engine installiert. |
+| Physisches iPad | **NICHT GETESTET.** Besonders offen: Update als Home-Bildschirm-App und bei langsamem Hallen-WLAN. |
+
+**Unabhängige Prüfung dev.13** (Prüftests aus `dev/agent-review13`, [Node](tests/review-dev13.test.js), [Browser](tests/review-dev13-update.browser.cjs)). Alle Befunde behoben, die Prüftests blieben unverändert:
+
+| Befund | Behebung |
+|---|---|
+| Kritisch: Kaderrolle „L“ machte gespeicherte Spiele unlesbar | `validLineup` prüft gespeicherte Aufstellungen nur noch auf Struktur und bekannte Spieler. Wer Libero ist, steht in `liberoIds`, `teams.EVV.liberos` und den Neubenennungen. `guardMatchRoles` gibt Feldspielern des laufenden Spiels mit Kaderrolle „L“ für die Sitzung ihre Rolle aus Spielstand oder fester Liste zurück. In Aufstellungs-, Wechsel- und Plan-Dialogen zählt im laufenden Spiel die Libero-Meldung des Spiels (`fieldEligible`). Rettungsweg: Ein dev.13-Spielstand mit „L“ im Spielstand selbst lädt wieder. [Tests](tests/kader-libero-rescue.test.js) |
+| Langsames Netz: neue Seite mit altem `app.js` | Der Service Worker lädt die Dateien einer neueren `index.html` vorab in einen Zwischen-Cache. Fehlt eine, gilt die installierte Seite. Kein Zeitlimit-Rückgriff auf Dateien einer anderen Version. 404 bei Seiten und Dateien führt zur installierten Fassung. |
+| Ass auf den geplanten Annahmespieler zählte nicht | `evvServeRows` nimmt bei `ACE` die A0-Annahme als Empfänger, `receiverHit` wertet Asse. Asse stehen im Nenner von „Plan prüfen“. |
+| Gleiche Vornamen beim SAMS-Import zusammengelegt | `mergeEvvPlayers` ordnet über den Namen nur eindeutig zu, sonst über die Nummer oder legt den Spieler neu an. Die Vorschau zeigt „Name nicht eindeutig“ mit der Zuordnung. |
+| Installation prüfte nur `version.js` | Installation lädt mit `?v=<Kennzeichen>`, prüft `version.js` und das Kennzeichen in `index.html` und schreibt erst danach den Cache. Eine fehlgeschlagene Installation löscht keinen aktiven Cache mehr. |
+| Spielstände neuerer Versionen | Unbekannte Felder in Spielstand-Kern, Teams, Rallyes, Gegnerdaten und Rahmen bleiben beim Speichern erhalten. Grenze in [docs/UPDATE.md](docs/UPDATE.md). |
+| Nebenbefunde | Plan-Editor ohne inaktive Kaderspieler (außer aufgestellt oder mit Vorgabe). `playerInAnyGame` durchsucht auch `evvQuickScoutV77`. Der Backup-Import behält einen neueren gespeicherten Plan desselben Gegners und fragt vor dem Ersetzen eines älteren. |
+
+Angepasst wurde nur `TEST_V792_ROLLEN.js`: Das Prüfscript lädt einzelne Funktionen aus `app.js` und braucht die neue Hilfsfunktion `fieldEligible` in seiner Liste.
+
+## Version dev.13 · Gegner schnell erfassen
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Ein Bildschirm | **Gegner schnell erfassen** im Setup, im Gegner-Tab, unter **Mehr** und im Dialog Abwehrpositionen. Gegnerfeld gespiegelt wie im Live-Feld (P1 oben links, Netz unten), Libero L1/L2, Ziffernblock und Rollen-Chips Z/D/AA/MB/L. Nach OK oder nach der Rolle springt der Fokus in Aufschlagreihenfolge P1 → P6 → L1. Schnelleingabe `8Z 26AA 20MB 14D 10AA 12MB L2` (`parseLineupShortcut`). [Browsertest](tests/gegner-schnell.browser.cjs) |
+| Abwehr je Spieler | Hinten I/VI/V und vorne II/III/IV aus der Rolle vorbelegt, pro Spieler änderbar. Format `defenseMap.Gegner.players = { "opp-5": { back: "V" } }` (ebenso `defenseMap.EVV.players`, im Dialog Abwehrpositionen). Ohne Ausnahme fehlt der Schlüssel, alte Spielstände bleiben unverändert. Rallye-Snapshot, Export/Import und Reload. [Unit-Tests](tests/gegner-schnell.test.js) |
+| Mini-Feld | Wer steht auf I/VI/V und II/III/IV, Libero für den hinteren MB eingerechnet, Rotation vor/zurück, Doppelbelegung markiert (`rotationAssignment`). |
+| Im Spiel | Speichern als Ereignis `opponentQuickEntry` (Spieler, Liberos, Libero-Austausch, Zuordnung vorher/nachher). Ein neu gemeldeter Libero kommt per Automatik sofort für den hinteren MB. Undo stellt alles gemeinsam zurück. |
+| Analyse | `defensePositionFor(role, position, map, playerId)` nutzt die Ausnahme. `defenseByPosition`, Gegnerabwehr-Zuordnung über die Zone und `attackPlacement` (auch über Regelplatz ohne Zone) verwenden sie. |
+| Regression | 122 Node-Tests (davon 5 neu), 86 Chromium-Testdateien/-Tests (davon 4 neu), fünf Prüfscripte. **NICHT GETESTET:** WebKit und physisches iPad. |
+| Screenshots | `docs/qa/screenshots/dev13-gegner-*.png` bei 1180 × 820 und 820 × 1180. |
+
 ## Version dev.12.1 · Hallenkorrekturen vom Trainer
 
 | Prüfpunkt | Nachweis |
