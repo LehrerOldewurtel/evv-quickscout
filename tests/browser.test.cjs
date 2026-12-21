@@ -870,6 +870,8 @@ test('Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo',
   await press('[data-tab="rally"]');
   while (!(await state(page)).setEnded) await page.getByRole('button', { name: 'Quick EVV', exact: true }).click();
   await press('#nextSet');
+  // dev.14a: Spielerauswahl liegt unter der Aufstellungskarte im aufklappbaren Bereich.
+  await page.locator('#nsOpponentDetails > summary').click();
   await page.locator('#nsOpp1').selectOption(replacementId);
   await confirmNextSet(page, press, 'Gegner');
   const secondSet = await state(page);
