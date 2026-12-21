@@ -1,5 +1,79 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Version dev.14 · Coaching-Tipps (7.19.1-qs2-dev.14)
+
+Logik in [coaching.js](coaching.js) (reine Funktionen, Node und Browser), Anzeige in [app.js](app.js). Tipps erscheinen **live** als genau eine Zeile zwischen den Ballwechseln (K1-/K2-Startansicht, nie in einer offenen Rallye), in der **Auszeit** oben mit höchstens vier Zeilen und in der **Satzpause**. Schalter **Mehr → Coaching-Tipps: an/aus** (Standard an, pro Gerät `qs.coachTips`). Jede Aussage nennt ihren Nenner, `·n` markiert Stichproben unter `SMALL_SAMPLE` (5).
+
+| Tipp | Datenbasis | Schwelle (`THRESHOLDS`) |
+|---|---|---|
+| Aufschlagziel jetzt | `servePlan` des laufenden Satzes, Gegner-Rotation jetzt; Plan aus `resolveServePlan` mit `serveTargetStats` | Empfehlung ab 2 bewerteten Aufschlägen, dazu mind. 2 Druckaufschläge und ≥ 50 % Druck. „Plan prüfen“ wie bisher (`check`), mit Alternative aus den Daten. „Nicht auf …“ ab 2 bewerteten Annahmen mit A3 |
+| Schwächste Annahme-Rotation | `receivePlan` je EVV-Rotation, Annehmer je Rotation | ab 3 K1-Ballwechseln und Sideout < 50 %. Nennt den Annehmer mit den meisten A0/A1 oder „Annahme sauber“ plus „nach A3/A2 nur x/y → Erstangriff klären“ (ab 2) |
+| Gegnerangriff | `opponentAttacks`, Spieler über die Spieler-ID mit aktueller Kadernummer (gespeichertes Label nur als Rückfall), sonst Angriffsweg (ältere Stände: Zuspielziel) | ab 3 Punkten und ≥ 30 % der Versuche. Landezone nur aus Punkten dieses Angreifers (Zone am Angriffskontakt, sonst Feldmarkierungen mit derselben Spieler-ID; beim Angriffsweg keine Landezone) ab 2 Punkten, häufigste Zone mit ≥ der Hälfte → Position I/V/VI tiefer/besetzen, Zone 1–3 „Abwehr hinter dem Block vorziehen“ |
+| Wer wackelt | letzte Aktionen je Spieler bzw. Angriffsweg (ganzes Spiel) | Annahme: letzte 5, mind. 3, davon ≥ 3 A0/A1 · Angriff: letzte 5, mind. 4, Fehler+geblockt ≥ 2 und > Punkte (je Spieler, sonst je Weg) · Aufschlag: letzte 4, mind. 3, ≥ 2 Fehler; Team letzte 6 mit ≥ 3 Fehlern · live/Auszeit nur, wenn die letzte Aktion höchstens 8 Ballwechsel zurückliegt |
+| K3 · Gegenangriff nach Abwehr | `transitionStats` mit `evvAttackSituations` aus scouting-analysis.js (dieselbe Definition wie „K3 · Gegenangriff nach Abwehr“, `summarize`): K3 = EVV-Angriff nach dokumentierter EVV-Abwehr eines Gegnerangriffs, getrennt nach Breakpoint-Rallye (nach eigenem Aufschlag) und Sideout-Rallye; Freeball-Angriffe (nach Freeball, Notball oder Überball ohne Gegnerangriff) eigener Nenner; direkter Punkt = KILL/BLOCK_OUT | ab 5 K3-Angriffen und K3-Quote < 35 %, schwächster Weg ab 3; Freeball nur als Zusatz |
+| Mitte III | `middleStats`: gesamt, letzte 5, nach Qualität vor dem Zuspiel (A3/D3, A2/D2, A1/A0/D1/D0, offen) | ab 5 Angriffen und Kill-Quote < 30 %, oder nach A2 oder schlechter ab 3 Angriffen < 25 % |
+| Außen gegen Block | `blockSituationStats`: IV/II nach `oppBlock` | je Weg und Blocksituation ab 3 Angriffen und Punktquote < 25 % |
+
+**Priorität** (höher zuerst): 300+ Wer wackelt · 200+ Lage-Tipp (Aufschlagziel, wenn EVV als Nächstes aufschlägt; Annahme, wenn EVV jetzt in der schwachen Rotation annimmt) · 150+ Gegnerangriff, Übergang, Mitte, Außen gegen Block · 100+ schwächste Annahme-Rotation · 80+ Aufschlagziel. Innerhalb der Klasse entscheidet die Deutlichkeit. Auszeit/Satzpause: zuerst je Tippart der wichtigste, höchstens 4. **Live** wechselt der Tipp nur bei neuer Lage (Satz, Aufschlagrecht, EVV- oder Gegner-Rotation), wenn der bisherige Tipp entfällt oder ein neu aufgetretener Tipp wichtiger ist. Satzpause: „Wer wackelt“ aus dem Satz ohne Aktualitätsgrenze.
+
+**Blocksituation (optional).** Beim EVV-Angriffsergebnis über den Ergebnis-Buttons „Block: kein / Einer / Doppel“ und danach „Linie zu / Diagonal zu“ (vor dem Ergebnis antippen, im Querformat eine Zeile, Touch ≥ 48 px, kein Pflichtschritt, erneutes Antippen hebt auf). Gespeichert am EVV-Attack-Kontakt als `oppBlock: {count: 0|1|2, closed: "line"|"cross"|null}`; alte Daten ohne Feld zählen als „ohne Angabe“. Video-Nacherfassung: `0/1/2` und `L/D`. Auswertung unter **Analyse → Übergang** (K3 und Freeball, Mitte III, Außen gegen Block).
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Unit-Tests | 14 in [tests/coaching.test.js](tests/coaching.test.js): alle Tipparten, Schwellen, Priorisierung, Live-Wechselregel, keine Tipps ohne Daten, Satz-1-Export Schmidt (lokal, nicht im Repository) |
+| Browser | [tests/coaching.browser.cjs](tests/coaching.browser.cjs): Live-Zeile nach Rallyes und nicht in offener Rallye, Blocksituation am Angriff, Auszeit oben ≤ 4, Schalter mit Reload, Satzpause, Analyse; quer 1180 × 820 und hoch 820 × 1180 (Touch); Video-Kürzel; Satz-1-Export Schmidt nach Import: Übergang K3 = „K3 · Gegenangriff nach Abwehr“ 5/10 |
+| Regression | siehe „dev.14 · Prüfbefunde behoben“. **NICHT GETESTET:** WebKit und physisches iPad |
+| Screenshots | `docs/qa/screenshots/dev14-tipps-{live,block,auszeit,satzpause}-{quer,hoch}.png` (neu erzeugt nach den Prüfbefunden) |
+
+## dev.14 · Prüfbefunde behoben
+
+Zweig `dev/agent14-fix` auf Basis 1dd33fc, Version unverändert `7.19.1-qs2-dev.14`.
+
+| Befund | Änderung | Nachweis |
+|---|---|---|
+| K1 (kritisch) Satz N: erste Ziffer tauschte Spieler | `gkSetNumber` löst die Spieler-ID im Dialog „Satz N vorbereiten“ erst bei fertiger Nummer auf (zweite Ziffer, „weiter“, Zellwechsel, Rollen/System/Zuspieler, Rotationswechsel, Satzstart; `gkCommitPending`). Vorher nur das Nummernfeld. Setup und Live ändern nur Nummern derselben Spieler-ID, keine Zwischenauflösung. | [gegner-karte.browser.cjs](tests/gegner-karte.browser.cjs) „Prüfbefund K1“: #15 neu auf I (#1 bleibt auf V), Tausch mit #12, kein Dreiertausch |
+| H1 (hoch) K3-Definition | `evvAttackSituations` in scouting-analysis.js (aus `readRally`, dieselbe Logik wie `summarize().counterAttackPoints`). `transitionStats`: K3 gesamt, Breakpoint-Rallye, Sideout-Rallye, Freeball getrennt; Tipp „K3 · Gegenangriff nach Abwehr“ nur auf K3 (ab 5, < 35 %). Analyse-Tabelle und Erklärtext angepasst. | coaching.test.js „Übergang (Prüfbefund H1)“; coaching.browser.cjs mit Satz-1-Export: K3 5/10 = „K3 · Gegenangriff nach Abwehr“ 5/10, Breakpoint 4/8, Sideout 1/2, Freeball 2/6 |
+| M1 Angreifer-Nummer | Spieler-ID → aktuelle Kadernummer, Label nur Rückfall | coaching.test.js „Prüfbefund M1“ |
+| M2 Landezone | nur Punkte des genannten Angreifers (Kontakt-Zone, sonst Markierungen mit seiner Spieler-ID); beim Angriffsweg keine Landezone | coaching.test.js „Prüfbefund M2“, Tipp 3 angepasst |
+| M3 Blickrichtung (Trainerentscheidung: von unserer Bank) | Alle Gegneransichten wie Aufstellungskarte und Taktikfeld: hinten I · VI · V oben (P1 oben links), vorne II · III · IV, Netz unten: Live-Gegnerpanel, Gegner-Tab, Gegnerwechsel, Gegneraufstellung, Auszeit-Chips, Angriffshinweise, Kader-Aufstellen (Gegner), Satzstart-/Satz-N-Vorschau (Gegner oben, Netz, EVV unten). Nur Anzeigereihenfolge, keine Daten/IDs. Bewusst unverändert: Skizze „Kill-Zonen und Skizze“ und Sechser-Taktikboard (gespeicherte Koordinaten, Zonenraster mit Netz oben). Angepasster Alttest: browser.test.cjs „Gegnerboard …“ erwartet P2 jetzt links (22 %) statt rechts (77 %). | gegner-karte.browser.cjs „Prüfbefund M3“: P1 oben links und Netz unten in neun Ansichten |
+| M4 Rollen bei aktivem Wechsel | `oqSaveLive`: geänderte Rolle geht auch an den Wechselpartner (`team.pairs`); ersetzt der Libero danach keinen MB mehr, ordnet die Automatik ihn dem hinteren MB neu zu (Undo stellt alles zurück) | gegner-karte.browser.cjs „Prüfbefunde M4, N2, N5, N8“ inkl. Rückwechsel mit zwei MB |
+| N1 Blocksituation | über den Ergebnis-Buttons, im Querformat einzeilig ohne Abschneiden | coaching.browser.cjs (Lage, eine Zeile, vollständig sichtbar) |
+| N2 Live-Kartendialog | „Abbrechen“/„Speichern“ und Zusatzbutton ≥ 56 px | Test prüft alle Buttons des Dialogs |
+| N3 „Wer wackelt“ | `small` bei n < 5 (·n) | coaching.test.js „Prüfbefund N3/N7“ |
+| N4 Satz N Libero gelöscht | Libero wird für den Satz abgemeldet, Hinweis in der Karte und im Start-Toast | gegner-karte.browser.cjs „Prüfbefund N4“ |
+| N5 Undo-Text | „Undo nimmt die Speicherung bis zur nächsten Aktion zurück“ | Live-Karten-Test |
+| N7 `buildTips` | robust gegen `rallies: null`, null-Einträge, `context: null` | coaching.test.js „Prüfbefund N3/N7“ |
+| N8 Live-Karte mit Libero | Zelle zeigt „L #2 · für #12“ wie das Live-Panel, Anzeige nennt den bearbeiteten Feldspieler | Live-Karten-Test |
+
+Screenshots neu: `dev14-tipps-*` (inkl. `block-{quer,hoch}`), `dev14-karte-*` (inkl. `live-libero-quer`, `live-panel-bank-quer`, `satz2-bank-quer`).
+
+| Prüfung | Ergebnis |
+|---|---|
+| Node | 152 Node-Tests (3 neu, Übergangstest ersetzt), 528 Migrationen, 72 Wechselabläufe (`npm test`) |
+| Prüfscripte | fünf `TEST_*.js` bestanden |
+| Chromium | 105 Browsertests (5 neu, 1 bewusst angepasst) (Chromium, simulierte iPad-Viewports mit Touch) |
+| `git diff --check` | sauber |
+| WebKit | **NICHT GETESTET** |
+| Physisches iPad | **NICHT GETESTET** |
+
+## Version dev.14a · Gegner-Aufstellungskarte
+
+Anlass: Gegen Würselen (19.12.) war die Gegnereingabe vor dem Spiel zu langsam. Ziel: Gegner in unter 30 Sekunden, höchstens 16 Tipps, ohne Bildschirmtastatur.
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Standardweg im Setup | **Gegner-Aufstellungskarte** direkt im Setup vor Aufschlagwahl und Satzstart. Eigener Nummernblock (0–9, ⌫, „weiter“), keine Eingabefelder. Zweistellige Nummern springen selbst weiter, einstellige mit „weiter“. Fokus I → II → … → VI → Libero → „Zuspieler antippen“. Zellen jederzeit antippbar. Werte stehen sofort in den Setup-Feldern (Entwurf übersteht Reload). Gemessen im Browsertest: 6 Nummern (8, 26, 20, 14, 10, 12) + Libero 2 + Zuspieler = **15 Tipps**. |
+| Raster | Von unserer Bank über das Netz (seit den Prüfbefunden auch in allen anderen Gegneransichten), wie `mirrorOpponent` im Live-Feld: hinten **I · VI · V** (Gegner-P1 oben links), vorne **II · III · IV**, Netz unten. Jede Zelle trägt I–VI groß. |
+| Rollen aus dem Zuspieler | 5-1: Z → AA → MB → D → AA → MB in Aufschlagreihenfolge, 4-2: Z → AA → MB → Z → AA → MB (`rolesFromSetter`, `setterFromRoles` in scouting-analysis.js). Für alle sechs Zuspielerpositionen geprüft, Abwehrpositionen daraus ohne Doppelbelegung. „Rollen anpassen“ für Ausnahmen, „Gegner schnell erfassen“ bleibt für Abwehr je Spieler und Texteingabe. [Unit-Tests](tests/gegner-karte.test.js) |
+| Libero | Ein Feld, „+ 2. Libero“ optional. Libero-Automatik greift beim Satzstart sofort für den hinteren MB. |
+| Ohne Gegnerdaten | Start mit leerer Karte (opp-1…6 ohne Nummer/Rolle), Annahme über `orp|Position`, Angriff über die Position. Im Spiel jeden Platz der Gegnersechs antippen → Karte mit Nummernblock → Speichern (**4 Tipps** für eine zweistellige Nummer). Gleiche Spieler-ID: Annahme- und Angriffsanalyse zeigen die Nummer rückwirkend. Zuspieler im Spiel antippen setzt alle Rollen. Speichern als `opponentQuickEntry`, Undo nimmt es zurück. |
+| Ab Satz 2 | „Satz N vorbereiten“ zeigt die Karte mit Satzstartaufstellung, Rollen und Libero des Vorsatzes. Eine bekannte Nummer wählt diesen Spieler (Tausch), eine neue Nummer auf einem besetzten Platz ist ein neuer Spieler, ein nachgemeldeter Libero wird gemeldet. Die bisherige Spielerauswahl liegt aufklappbar darunter. |
+| Bestehende Wege | Setup-Felder `ssOppNumber*`, Gegnerfeld `[data-opp-player]`, „Gegner schnell erfassen“ unverändert. Zwei bestehende Browsertests öffnen vor der Spielerauswahl im Satzwechsel den neuen Aufklappbereich. |
+| Touch | Nummernblock, Systemumschalter und Zellen ≥ 56 px bei 1180 × 820 und 820 × 1180, kein horizontales Scrollen. Screenshots `docs/qa/screenshots/dev14-karte-*.png`. |
+| Chromium | 138 Node-Tests (5 neu), 97 Chromium-Tests (3 neu), 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte, `git diff --check`. |
+| WebKit | **NICHT GETESTET.** Keine WebKit-Engine in der Prüfumgebung. |
+| Physisches iPad | **NICHT GETESTET.** Offen: Zeit unter 30 Sekunden in der Halle, Treffsicherheit der Zellen mit dem Finger. |
+
 ## Version dev.13 · Nachtrag Libero pro Spiel
 
 | Prüfpunkt | Nachweis |

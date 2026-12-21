@@ -13,7 +13,7 @@ const assets = new Map([
   ['sw.js', 'text/javascript'], ['version.js', 'text/javascript'], ['styles.css', 'text/css'],
   ['manifest.webmanifest', 'application/manifest+json'],
   ['formationen.js', 'text/javascript'], ['court-board.js', 'text/javascript'],
-  ['scouting-analysis.js', 'text/javascript'], ['matchplan.js', 'text/javascript'],
+  ['scouting-analysis.js', 'text/javascript'], ['coaching.js', 'text/javascript'], ['matchplan.js', 'text/javascript'],
   ['court-board.css', 'text/css'], ['matchplan.css', 'text/css'], ['quickscout-theme.css', 'text/css'], ['live-ux.css', 'text/css'],
   ['roster.js', 'text/javascript'], ['video-entry.js', 'text/javascript'], ['video-entry.css', 'text/css'],
 ]);
@@ -171,7 +171,10 @@ test('Gegnerboard hält Setup-Hinweise und Skizzen von der aktuellen Aufstellung
   await press('#oppOpenLineup');
   const lineupPlayer = page.locator('[data-opp-player="2"]');
   assert.match(await lineupPlayer.innerText(), /#42.*P2 · Z/s);
-  assert.equal(await lineupPlayer.evaluate(el => el.style.left), '77%');
+  // dev.14 M3: Aktive Sechs von unserer Bank (vorne II · III · IV am Netz unten) → P2 vorne links (bisher rechts, 77 %).
+  // Die Skizze bleibt unverändert und unabhängig von der Aufstellung.
+  assert.equal(await lineupPlayer.evaluate(el => el.style.left), '22%');
+  assert.equal(await lineupPlayer.evaluate(el => el.style.top), '77%');
   await press('[data-opp-player="2"]');
   assert.equal(await page.locator('#oppPlayerNumber').inputValue(), '42');
 });
@@ -870,6 +873,8 @@ test('Gegnerwechsel und Zweilibero: stabile IDs über Sideout, Reload und Undo',
   await press('[data-tab="rally"]');
   while (!(await state(page)).setEnded) await page.getByRole('button', { name: 'Quick EVV', exact: true }).click();
   await press('#nextSet');
+  // dev.14a: Spielerauswahl liegt unter der Aufstellungskarte im aufklappbaren Bereich.
+  await page.locator('#nsOpponentDetails > summary').click();
   await page.locator('#nsOpp1').selectOption(replacementId);
   await confirmNextSet(page, press, 'Gegner');
   const secondSet = await state(page);

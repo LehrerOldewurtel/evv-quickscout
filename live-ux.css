@@ -89,8 +89,8 @@ body:not(.focusHeader) #lineupsMore { display: none; }
   }
   body.focusMode #liveOpponentSix[hidden] { display: none; }
   body.focusMode #liveOpponentSix > :not(.liveOpponentNet, .liveOpponentCourt) { grid-column: 1; }
-  body.focusMode #liveOpponentSix .liveOpponentNet { grid-column: 2; grid-row: 1; align-self: end; }
-  body.focusMode #liveOpponentSix .liveOpponentCourt { grid-column: 2; grid-row: 2 / span 3; }
+  body.focusMode #liveOpponentSix .liveOpponentCourt { grid-column: 2; grid-row: 1 / span 3; }
+  body.focusMode #liveOpponentSix .liveOpponentNet { grid-column: 2; grid-row: 4; align-self: start; }
   body.focusMode #liveOpponentSix .liveOpponentHeading { margin: 0 0 .25rem; }
   body.focusMode #flow .k1Receivers.receptionGrid:has([data-act^="pickReception|"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
@@ -213,3 +213,56 @@ body:not(.focusHeader) #lineupsMore { display: none; }
   .oqQuickText { grid-template-columns: minmax(0, 1fr) auto; }
   .oqQuickText label { grid-column: 1 / -1; }
 }
+
+/* ---------- dev.14a · Gegner-Aufstellungskarte: Raster aus EVV-Sicht, eigener Nummernblock (≥ 56 px) ---------- */
+.gkCard { display: grid; gap: .4rem; margin: .6rem 0; padding: .6rem; border: 2px solid rgb(255 189 148 / .45);
+  border-radius: var(--radius-m, 12px); background: rgb(255 189 148 / .06); text-align: left; }
+.gkHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem; }
+.gkHead h3 { margin: 0; font-size: 1.15rem; }
+.gkBody { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(16rem, 1fr); gap: .7rem; align-items: start; }
+.gkCourt { display: grid; gap: .3rem; }
+.gkRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.gkRow.gkLiberos { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .2rem; }
+.gkSide { font-size: .7rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--text-faint); }
+.gkNet { text-align: center; font-size: .75rem; font-weight: 800; letter-spacing: .14em; color: var(--text-faint);
+  border-top: 4px solid var(--text-subtle); padding-top: .15rem; }
+.gkCell { position: relative; display: grid; justify-items: center; align-content: center; min-height: 76px; padding: .3rem;
+  line-height: 1.1; touch-action: manipulation; }
+.gkCell .gkRoman { position: absolute; top: .25rem; left: .45rem; font-size: 1.05rem; font-weight: 900; color: #ffbd94; }
+.gkCell b { font-size: 1.6rem; }
+.gkCell .gkRole { font-size: .85rem; font-weight: 800; color: var(--text-subtle); }
+.gkCell.isSetter { box-shadow: inset 0 0 0 2px #ffd27a; }
+.gkCell.isSetter .gkRole { color: #ffd27a; }
+.gkCell.active { outline: 3px solid var(--focus-ring, #7cc4ff); outline-offset: 1px; background: var(--surface-3-hover, #33465f); }
+.gkCell.pickSetter { border-style: dashed; border-color: #ffd27a; }
+.gkLiberoCell { min-height: 60px; background: rgb(157 202 255 / .12); }
+.gkAddLibero { min-height: 60px; font-size: .9rem; }
+.gkPad { display: grid; gap: .35rem; }
+.gkDisplay { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .3rem .6rem;
+  border-radius: var(--radius-m, 12px); background: var(--surface-2, #1f2b3b); min-height: 52px; }
+.gkDisplay small { color: var(--text-subtle); font-weight: 700; }
+.gkDisplay strong { font-size: 1.6rem; }
+.gkKeys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
+.gkKey { min-height: 56px; min-width: 56px; font-size: 1.45rem; touch-action: manipulation; }
+.gkKey[data-gk-key="next"] { font-size: 1.1rem; }
+.gkTools { display: grid; grid-template-columns: auto 1fr 1fr; gap: .3rem; }
+.gkTools > button, .gkSystem button, .gkRoles button { min-height: 56px; min-width: 56px; }
+.gkSystem { display: grid; grid-template-columns: repeat(2, minmax(56px, 1fr)); gap: .25rem; }
+.gkRoles { display: grid; grid-template-columns: repeat(5, minmax(56px, 1fr)); gap: .25rem; }
+.gkTools [aria-pressed="true"], .gkRoles [aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.gkStatus { margin: 0; font-size: .9rem; color: var(--text-subtle); }
+.gkWarn { margin: 0; color: #ffd27a; font-weight: 800; }
+.modalbox.gkModal { width: min(100%, 64rem); }
+.gkDialog { display: grid; gap: .45rem; text-align: left; }
+.gkDialog > button { min-height: 52px; }
+#liveOpponentSix .liveCourtSlot button { width: 100%; }
+@media (max-width: 900px), (orientation: portrait) {
+  .gkBody { grid-template-columns: minmax(0, 1fr) minmax(15rem, 1fr); }
+}
+@media (max-width: 640px) {
+  .gkBody { grid-template-columns: minmax(0, 1fr); }
+}
+/* dev.14 Prüfbefunde N2/N8: Kopfbuttons der Live-Karte ≥ 56 px; Libero auf dem Feld wie im Live-Panel. */
+.gkDialog .oqHeadActions button, .gkDialog > button { min-height: 56px; min-width: 56px; }
+.gkCell.gkLiberoOn { background: rgb(157 202 255 / .12); }
+.gkCell.gkLiberoOn b { font-size: 1.35rem; }

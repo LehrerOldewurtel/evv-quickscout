@@ -171,3 +171,12 @@ body:has(.defenseActions) #toast { pointer-events: none; }
 /* dev.12 · Aufschläger im Live- und Aufstellungsfeld */
 .evv-server-mark circle { fill: #ffd27a; stroke: #1b2436; stroke-width: 2; }
 .evv-server-mark text { font-size: 12px; font-weight: 800; fill: #1b2436; }
+
+/* dev.14 M3 · Satzvorbereitung von unserer Bank: Gegner oben (I · VI · V, darunter II · III · IV), Netz, EVV unten (IV · III · II, V · VI · I). */
+.set-lineup-court.benchView { grid-template-columns: minmax(0, 1fr); }
+.set-lineup-court.benchView section { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.set-lineup-court.benchView section + section { border-inline-start: 0; }
+.set-lineup-court.benchView .set-lineup-net { text-align: center; font-size: .72rem; font-weight: 800; letter-spacing: .14em;
+  color: #ffe9d6; border-top: 4px solid #e8cdb9; padding: .1rem 0; text-transform: uppercase; }
+.set-lineup-court.benchView .set-lineup-opponent .set-lineup-marker { background: #74354a; }
+.set-lineup-court.benchView .set-lineup-evv .set-lineup-marker { background: #234a76; }
