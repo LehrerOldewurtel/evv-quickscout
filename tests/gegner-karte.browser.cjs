@@ -320,3 +320,173 @@ test('Satz 2 übernimmt die Aufstellungskarte des Vorsatzes, Änderung einer Zel
   await page.reload();
   assert.equal((await state(page)).set, 2);
 });
+
+// ---------- dev.14 Prüfbefunde K1, N4, M4, N2, N5, N8 ----------
+async function toSetTwo(t, libero = '2') {
+  const opened = await open(t);
+  const { page, tap, press } = opened;
+  await page.locator('[data-gk-root="ss"]').waitFor();
+  await fillCard(tap, 'ss', ['8', '26', '20', '14', '1', '12'], libero, '1');
+  await page.locator('#startServe').tap();
+  while (!(await state(page)).setEnded) await page.locator('#flow [data-act="quick|Gegner"]').first().tap();
+  await press('#nextSet');
+  await page.locator('[data-gk-root="ns"]').waitFor();
+  return opened;
+}
+const nsIds = page => fields(page, 'ns', 'Opp');
+
+test('Prüfbefund K1 · Satz N: erste Ziffer tauscht keinen Spieler; neue Nummer, gewollter Tausch, kein Dreiertausch', async t => {
+  const { page, tap } = await toSetTwo(t);
+  const before = await nsIds(page);
+  assert.deepEqual(await fields(page, 'ns', 'OppNumber'), ['8', '26', '20', '14', '1', '12']);
+  // Neue Nummer #15 auf I: Nach der Ziffer „1“ (Nummer von #1 auf V) ändert sich keine Spieler-ID.
+  await tap('[data-gk-root="ns"] [data-gk-cell="1"]');
+  await tap('[data-gk-root="ns"] [data-gk-key="1"]');
+  assert.deepEqual(await nsIds(page), before, 'keine Auflösung während der Eingabe');
+  await tap('[data-gk-root="ns"] [data-gk-key="5"]');
+  let ids = await nsIds(page);
+  assert.equal(ids[0], 'new', 'neue Nummer = neuer Spieler');
+  assert.deepEqual(ids.slice(1), before.slice(1), '#1 bleibt auf V');
+  assert.deepEqual(await fields(page, 'ns', 'OppNumber'), ['15', '26', '20', '14', '1', '12']);
+  assert.deepEqual(await fields(page, 'ns', 'OppRole'), ['Z', 'AA', 'MB', 'D', 'AA', 'MB'], 'Rollen bleiben an den Plätzen');
+  // Gewollter Tausch mit einer vollständigen Nummer: #12 auf II, #26 wandert auf VI. Kein weiterer Platz betroffen.
+  await tap('[data-gk-root="ns"] [data-gk-cell="2"]');
+  await tap('[data-gk-root="ns"] [data-gk-key="1"]');
+  assert.deepEqual(await nsIds(page), ids, 'Ziffer „1“ bleibt offen');
+  await tap('[data-gk-root="ns"] [data-gk-key="2"]');
+  ids = await nsIds(page);
+  assert.deepEqual(ids, ['new', before[5], before[2], before[3], before[4], before[1]]);
+  assert.deepEqual(await fields(page, 'ns', 'OppNumber'), ['15', '12', '20', '14', '1', '26']);
+  // Einstellige bekannte Nummer mit „weiter“: #1 auf III, #20 auf V.
+  await tap('[data-gk-root="ns"] [data-gk-cell="3"]');
+  await tap('[data-gk-root="ns"] [data-gk-key="1"]');
+  await tap('[data-gk-root="ns"] [data-gk-key="next"]');
+  assert.deepEqual(await fields(page, 'ns', 'OppNumber'), ['15', '12', '1', '14', '20', '26']);
+  await page.locator('#nsStart').tap();
+  const match = await state(page);
+  assert.equal(match.set, 2);
+  const team = match.opponentTeam;
+  assert.deepEqual(team.start.map(id => team.players[id].number), ['15', '12', '1', '14', '20', '26']);
+  assert.deepEqual(team.start.map(id => team.players[id].role), ['Z', 'AA', 'MB', 'D', 'AA', 'MB']);
+  assert.equal(team.players[before[0]].number, '8', '#8 behält Nummer und Spieler-ID (Bank)');
+  assert.ok(!team.start.includes(before[0]));
+});
+
+test('Prüfbefund N4 · Satz N: gelöschte Libero-Nummer meldet den Libero für den Satz ab', async t => {
+  const { page, tap } = await toSetTwo(t);
+  await tap('[data-gk-root="ns"] [data-gk-cell="L1"]');
+  await tap('[data-gk-root="ns"] [data-gk-key="del"]');
+  assert.match(await page.locator('[data-gk-root="ns"] .gkWarn').allInnerTexts().then(list => list.join(' ')), /Libero #2 ohne Nummer: wird für diesen Satz abgemeldet/);
+  await page.locator('#nsStart').tap();
+  assert.match(await page.locator('#toast').innerText(), /Satz 2 gestartet · Libero #2 abgemeldet/);
+  const match = await state(page);
+  assert.equal(match.set, 2);
+  assert.deepEqual(match.opponentTeam.liberos, []);
+  assert.equal(match.opponentTeam.replacement, null);
+});
+
+test('Prüfbefunde M4, N2, N5, N8 · Live-Karte mit Libero und aktivem Wechsel', async t => {
+  const { page, tap } = await open(t);
+  await page.locator('[data-gk-root="ss"]').waitFor();
+  await fillCard(tap, 'ss', ['8', '26', '20', '14', '10', '12'], '2', '1');
+  await page.locator('#startServe').tap();
+  let match = await state(page);
+  assert.equal(match.opponentTeam.replacement.replaced, idOf(match, '12'));
+  // N8: Der Libero steht für #12 auf P6 – im Live-Panel und in der Karte.
+  assert.match(await page.locator('#liveOpponentSix [data-gk-live="6"]').innerText(), /#2/);
+  await tap('#liveOpponentSix [data-gk-live="6"]');
+  const dialog = page.locator('#modalBox .gkDialog');
+  await dialog.waitFor();
+  assert.match(await cellText(page, 'live', '6'), /L #2[\s\S]*für #12/);
+  assert.match(await page.locator('[data-gk-root="live"] .gkDisplay').innerText(), /L #2 auf dem Feld/);
+  // N5: Undo-Hinweis präzise.
+  assert.match(await dialog.innerText(), /Undo nimmt die Speicherung bis zur nächsten Aktion zurück/);
+  // N2: alle Buttons des Dialogs (Kopf, Karte, Nummernblock, Zusatz) mindestens 56 px.
+  const small = await dialog.locator('button').evaluateAll(elements => elements.filter(element => element.offsetParent !== null)
+    .map(element => ({ text: element.textContent.trim(), height: element.getBoundingClientRect().height, width: element.getBoundingClientRect().width }))
+    .filter(entry => entry.height < 55.5 || entry.width < 55.5));
+  assert.deepEqual(small, [], 'ganzer Dialog ≥ 56 px');
+  await shot(page, 'live-libero-quer', '#modalBox');
+  await tap('#gkCancel');
+
+  // M4: Wechsel auf IV (#14 D raus, #9 rein), dann Zuspieler in der Karte auf II neu antippen.
+  await page.locator('#flow [data-act="quick|EVV"]').first().tap();
+  await page.evaluate(() => window.EVV_QS_TEST.action('opponentSub'));
+  await page.locator('[data-opp-sub-position="4"]').tap();
+  await page.locator('#oppSubNumber').fill('9');
+  await page.locator('#oppSubSave').tap();
+  await tap('#liveOpponentSix [data-gk-live="4"]');
+  await page.locator('[data-gk-root="live"]').waitFor();
+  await tap('[data-gk-root="live"] [data-gk-action="setter"]');
+  await tap('[data-gk-root="live"] [data-gk-cell="2"]');
+  await tap('#gkSave');
+  match = await state(page);
+  let team = match.opponentTeam;
+  const role = number => team.players[idOf(match, number)].role;
+  assert.deepEqual(['8', '26', '20', '9', '10', '12'].map(role), ['MB', 'Z', 'AA', 'MB', 'D', 'AA']);
+  assert.equal(role('14'), 'MB', 'ausgewechselter Partner erhält die Rolle der Position');
+  // Libero neu geprüft: ersetzt den hinteren MB #8 (I), nicht mehr #12 (jetzt AA).
+  assert.equal(team.replacement.replaced, idOf(match, '8'));
+  // Rückwechsel: #14 kommt als MB zurück, zwei MB auf dem Feld.
+  await page.locator('#flow [data-act="quick|EVV"]').first().tap();
+  await page.evaluate(() => window.EVV_QS_TEST.action('opponentSub'));
+  await page.locator('[data-opp-sub-position="4"]').tap();
+  await page.locator('#oppSubSave').tap();
+  match = await state(page);
+  team = match.opponentTeam;
+  assert.equal(team.lineup.filter(id => team.players[id].role === 'MB').length, 2);
+});
+
+// ---------- dev.14 M3 (Trainerentscheidung): alle Gegneransichten von unserer Bank ----------
+// Hinten I · VI · V oben (P1 oben links), vorne II · III · IV darunter, Netz unten.
+async function assertBenchView(page, name, locatorFor, netSelector) {
+  const boxes = {};
+  await locatorFor(1).scrollIntoViewIfNeeded();
+  for (const position of [1, 2, 3, 4, 5, 6]) {
+    boxes[position] = await locatorFor(position).boundingBox();
+    assert.ok(boxes[position], `${name}: P${position} sichtbar`);
+  }
+  const center = box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  const c = Object.fromEntries(Object.entries(boxes).map(([key, box]) => [key, center(box)]));
+  const minX = Math.min(...Object.values(c).map(point => point.x)), minY = Math.min(...Object.values(c).map(point => point.y));
+  assert.ok(Math.abs(c[1].x - minX) < 2 && Math.abs(c[1].y - minY) < 2, `${name}: P1 oben links`);
+  for (const [a, b] of [[1, 6], [6, 5], [2, 3], [3, 4]]) assert.ok(Math.abs(c[a].y - c[b].y) < 2 && c[a].x < c[b].x, `${name}: P${a} links von P${b}`);
+  for (const [back, front] of [[1, 2], [6, 3], [5, 4]]) assert.ok(c[back].y < c[front].y && Math.abs(c[back].x - c[front].x) < 2, `${name}: P${back} über P${front}`);
+  if (netSelector) {
+    const net = await page.locator(netSelector).first().boundingBox();
+    assert.ok(net.y >= Math.max(...[2, 3, 4].map(p => boxes[p].y + boxes[p].height)) - 1, `${name}: Netz unten`);
+  }
+}
+
+test('Prüfbefund M3 · P1 erscheint in allen Gegneransichten oben links, Netz unten', async t => {
+  const { page, tap, press } = await open(t);
+  await page.locator('[data-gk-root="ss"]').waitFor();
+  await assertBenchView(page, 'Aufstellungskarte Setup', p => page.locator(`[data-gk-root="ss"] [data-gk-cell="${p}"]`), '[data-gk-root="ss"] .gkNet');
+  await fillCard(tap, 'ss', ['8', '26', '20', '14', '10', '12'], '2', '1');
+  await assertBenchView(page, 'Satzstart-Vorschau', p => page.locator(`#ssServePreview [data-set-lineup-edit="ssOppNumber${p - 1}"]`), '#ssServePreview .set-lineup-net');
+  await page.locator('#startServe').tap();
+  await page.locator('#flow [data-act="quick|EVV"]').first().tap();
+  await assertBenchView(page, 'Live-Panel', p => page.locator(`#liveOpponentSix [data-gk-live="${p}"]`), '#liveOpponentSix .liveOpponentNet');
+  assert.match(await page.locator('#liveOpponentSix [data-gk-live="1"]').innerText(), /P1/);
+  await shot(page, 'live-panel-bank-quer', '#liveOpponentSix');
+  await tap('#liveOpponentSix [data-gk-live="1"]');
+  await assertBenchView(page, 'Live-Karte', p => page.locator(`[data-gk-root="live"] [data-gk-cell="${p}"]`), '[data-gk-root="live"] .gkNet');
+  await tap('#gkCancel');
+  await press('[data-tab="opponent"]');
+  await assertBenchView(page, 'Gegner-Tab', p => page.locator(`#oppActiveP${p}`), '#flow .oppNetBelow');
+  await page.evaluate(() => window.EVV_QS_TEST.action('opponentSub'));
+  await assertBenchView(page, 'Gegnerwechsel', p => page.locator(`[data-opp-sub-position="${p}"]`), '#modalBox .oppNetBelow');
+  await page.locator('#oppSubPickerCancel').tap();
+  await page.evaluate(() => window.EVV_QS_TEST.action('opponentCourt'));
+  await assertBenchView(page, 'Gegneraufstellung', p => page.locator(`#opponentLineupCourt [data-opp-player="${p}"]`), '#opponentLineupCourt .tacticNet');
+  await page.locator('#oppClose').tap();
+  // Satz 2 vorbereiten: Karte und Vorschau.
+  await press('[data-tab="rally"]');
+  while (!(await state(page)).setEnded) await page.locator('#flow [data-act="quick|Gegner"]').first().tap();
+  await press('#nextSet');
+  await page.locator('[data-gk-root="ns"]').waitFor();
+  await assertBenchView(page, 'Satz 2 · Karte', p => page.locator(`[data-gk-root="ns"] [data-gk-cell="${p}"]`), '[data-gk-root="ns"] .gkNet');
+  await assertBenchView(page, 'Satz 2 · Vorschau', p => page.locator(`#nsServePreview [data-set-lineup-edit="nsOppNumber${p - 1}"]`), '#nsServePreview .set-lineup-net');
+  await page.locator('#nsServePreview').scrollIntoViewIfNeeded();
+  await shot(page, 'satz2-bank-quer', '#modalBox');
+});

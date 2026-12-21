@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { mkdir, readFile } = require('node:fs/promises');
+const { existsSync } = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
@@ -114,9 +115,28 @@ for (const [label, touch, viewport] of [['quer', false, { width: 1180, height: 8
     assert.equal(await page.locator('[data-act="oc|line"]').isDisabled(), true, 'Linie/Diagonal erst nach Einer oder Doppel');
     const height = (await page.locator('[data-act="ob|2"]').boundingBox()).height;
     assert.ok(height >= 48, `Touch-Ziel ${height}px`);
+    // Prüfbefund N1: Blocksituation steht über den Ergebnis-Buttons, im Querformat in einer Zeile.
+    const blockBox = await page.locator('.blockSituationInline').boundingBox();
+    const resultTop = Math.min(...await page.locator('#flow [data-act^="fin|"]').evaluateAll(list => list.map(element => element.getBoundingClientRect().top)));
+    assert.ok(blockBox.y + blockBox.height <= resultTop + 1, 'Block vor dem Ergebnis');
+    if (label === 'quer') {
+      const tops = await page.locator('.blockSituationInline button, .blockSituationInline .serveInlineLabel').evaluateAll(list => list.map(element => {
+        const rect = element.getBoundingClientRect(); return rect.top + rect.height / 2;
+      }));
+      assert.ok(Math.max(...tops) - Math.min(...tops) < 4, `eine Zeile: ${tops.join(', ')}`);
+      const fits = await page.locator('.blockSituationInline').evaluate(group => {
+        const flow = document.getElementById('flow').getBoundingClientRect();
+        return [...group.querySelectorAll('button')].every(button => {
+          const rect = button.getBoundingClientRect();
+          return rect.right <= flow.right + 1 && button.scrollWidth <= button.clientWidth + 1 && rect.height < 60;
+        });
+      });
+      assert.ok(fits, 'Blockbuttons vollständig sichtbar, einzeilig beschriftet');
+    }
     await press('[data-act="ob|2"]');
     await press('[data-act="oc|line"]');
     assert.equal(await page.locator('[data-act="oc|line"]').getAttribute('aria-pressed'), 'true');
+    await shot(page, `block-${label}`);
     await press('[data-act="fin|ERROR"]');
     let match = await state(page);
     const attack = match.rallies.at(-1).chain.find(contact => contact.side === 'EVV' && contact.type === 'Attack');
@@ -163,6 +183,26 @@ for (const [label, touch, viewport] of [['quer', false, { width: 1180, height: 8
     assert.match(await page.locator('#coachingReport').innerText(), /IV · Doppelblock Linie zu/);
   });
 }
+
+// Prüfbefund H1: Analyse-Block „Übergang“ und „K3 · Gegenangriff nach Abwehr“ zeigen dieselben K3-Werte (Satz-1-Export Schmidt).
+const exportPath = '/home/claude/satz1-schmidt.json';
+test('Übergang K3 = „K3 · Gegenangriff nach Abwehr“ (Satz-1-Export Schmidt, nach Import)', { skip: !existsSync(exportPath) && 'Export nicht vorhanden' }, async t => {
+  const { page, press } = await open(t, true, { width: 820, height: 1180 });
+  page.on('dialog', dialog => dialog.accept());
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.evaluate(() => window.EVV_QS_TEST.importData())]);
+  await chooser.setFiles(exportPath);
+  await page.locator('#coachSetBreak').waitFor();
+  await press('[data-tab="stats"]');
+  const overview = await page.locator('section[aria-label="K3 und Dankeball"] .statCards').innerText();
+  assert.match(overview, /5\/10 · 50%/);
+  const rows = await page.locator('#coachingReport [data-coach-table="transition"] tbody tr').allInnerTexts();
+  const row = name => rows.find(text => text.startsWith(name))?.replace(/\s+/g, ' ');
+  assert.match(row('K3 gesamt'), /^K3 gesamt 5\/10 50%/);
+  assert.match(row('K3 in Breakpoint-Rallye (nach eigenem Aufschlag)'), / 4\/8 50%/);
+  assert.match(row('K3 in Sideout-Rallye'), / 1\/2 50%/);
+  assert.match(row('Freeball-Angriff gesamt'), / 2\/6 33%/);
+  assert.match(await page.locator('#coachingReport').innerText(), /K3 = EVV-Angriff nach dokumentierter EVV-Abwehr eines Gegnerangriffs/);
+});
 
 test('Video-Nacherfassung: Kürzel 0/1/2 und L/D für die Blocksituation', async t => {
   const { page, press } = await open(t);

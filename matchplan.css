@@ -188,3 +188,13 @@ body.planBeforeGame #setup { display: none; }
 .blockSituationButtons button[aria-pressed="true"] { background: var(--accent, #9dcaff); color: var(--accent-ink, #0d2440); }
 .blockSituationButtons button:disabled { opacity: .45; }
 .blockSituationGap { width: 12px; }
+/* dev.14 Prüfbefund N1: Blocksituation über den Ergebnis-Buttons, im Querformat in einer Zeile. */
+@media (orientation: landscape) and (min-width: 701px) {
+  .serveInline.blockSituationInline { grid-template-columns: auto 1fr; align-items: center; }
+  .serveInline.blockSituationInline { gap: 10px; }
+  .serveInline.blockSituationInline .serveInlineLabel { margin-bottom: 0; max-width: 8.5rem; line-height: 1.15; }
+  .serveInline.blockSituationInline .serveInlineLabel small { display: block; }
+  .blockSituationButtons { flex-wrap: nowrap; gap: 6px; }
+  .blockSituationButtons button { min-width: 56px; padding: 6px 10px; white-space: nowrap; }
+  .blockSituationGap { width: 6px; }
+}

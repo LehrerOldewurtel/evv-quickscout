@@ -25,7 +25,7 @@
     attackWindow: 5, attackMin: 4, attackErrors: 2,
     serveWindow: 4, serveMin: 3, serveErrors: 2,
     teamServeWindow: 6, teamServeErrors: 3,
-    // Trainerzusatz: Übergang K2/K3, Mitte, Außen gegen Block.
+    // Trainerzusatz: K3 (Gegenangriff nach Abwehr), Mitte, Außen gegen Block.
     transitionMin: SMALL_SAMPLE, transitionMaxShare: 0.35,
     middleMin: SMALL_SAMPLE, middleMaxShare: 0.3, middleWindow: 5, middlePoorMin: 3, middlePoorMaxShare: 0.25,
     blockMin: 3, blockMaxShare: 0.25,
@@ -43,8 +43,10 @@
   const small = n => n > 0 && n < SMALL_SAMPLE;
 
   // ---------------------------------------------------------------------------
-  // EVV-Angriffe mit Phase (K1 = Erstangriff nach Annahme, K2 = erster Angriff nach eigenem Aufschlag,
-  // K3 = jeder weitere Angriff in der Rallye), Herkunft (Qualität vor dem Zuspiel), Ergebnis und Blocksituation.
+  // EVV-Angriffe mit Rallye-Phase (K1 = Sideout-Rallye nach Gegneraufschlag, K2 = Breakpoint-Rallye nach eigenem Aufschlag),
+  // Situation aus scouting-analysis.js (evvAttackSituations, dieselbe Definition wie „K3 · Gegenangriff nach Abwehr“ in der Analyse):
+  // 'K3' = Angriff nach dokumentierter EVV-Abwehr eines Gegnerangriffs, 'free' = nach Freeball/Notball/Überball ohne Gegnerangriff.
+  // Dazu Herkunft (Qualität vor dem Zuspiel), Ergebnis und Blocksituation.
   function normalizeBlock(value) {
     if (!value || typeof value !== 'object') return null;
     const count = [0, 1, 2].includes(value.count) ? value.count : null;
@@ -55,9 +57,11 @@
 
   function attackRows(rallies) {
     const rows = [];
-    (rallies || []).forEach((rally, rallyIndex) => {
+    (Array.isArray(rallies) ? rallies : []).forEach((rally, rallyIndex) => {
+      if (!rally || typeof rally !== 'object') return;
       const chain = rally.chain || [];
       const phase = phaseOf(rally);
+      const situations = new Map((scouting?.evvAttackSituations?.(rally) || []).map(entry => [entry.index, entry.situation]));
       let source = null;
       let evvAttacks = 0;
       chain.forEach((contact, index) => {
@@ -66,7 +70,7 @@
         else if (contact.side === 'Gegner' && ['FreeBall', 'SecondBall'].includes(contact.type)) source = 'frei';
         if (contact.side !== 'EVV' || contact.type !== 'Attack') return;
         const result = ATTACK_RESULTS.has(contact.result) ? contact.result : null;
-        const kind = evvAttacks === 0 ? (phase === 'K2' ? 'K2' : phase === 'K1' ? 'K1' : null) : 'K3';
+        const situation = situations.get(index) || null;
         evvAttacks++;
         const from = source;
         source = null;
@@ -80,14 +84,14 @@
           else if (['D1', 'D0'].includes(defense?.quality)) easy = false;
         }
         rows.push({
-          rallyIndex, set: rally.set, phase: kind, source: from,
+          rallyIndex, set: rally.set, phase, situation, source: from,
           player: contact.playerId || contact.player || null,
           route: ['IV', 'III', 'II', 'PIPE', 'I'].includes(contact.route) ? contact.route : 'offen',
           result, point: POINT.has(result), error: ERROR.has(result), easy, block: normalizeBlock(contact.oppBlock),
         });
       });
       if (!evvAttacks && rally.event === 'Attack' && ATTACK_RESULTS.has(rally.result) && rally.attacker) {
-        rows.push({ rallyIndex, set: rally.set, phase: phase === 'K2' ? 'K2' : phase, source: rally.reception || null,
+        rows.push({ rallyIndex, set: rally.set, phase, situation: null, source: rally.reception || null,
           player: rally.attacker, route: ['IV', 'III', 'II', 'PIPE', 'I'].includes(rally.zone) ? rally.zone : 'offen',
           result: rally.result, point: POINT.has(rally.result), error: ERROR.has(rally.result), easy: null, block: null });
       }
@@ -108,13 +112,21 @@
     return groups;
   }
 
-  // Übergang: K2 (erster Angriff nach eigenem Aufschlag) und K3 (Gegenangriff) mit direktem Punkt (KILL/BLOCK_OUT).
+  // Übergang: K3 (Gegenangriff nach dokumentierter EVV-Abwehr eines Gegnerangriffs) getrennt nach Breakpoint-Rallye
+  // (nach eigenem Aufschlag) und Sideout-Rallye, dazu Freeball-Angriffe (nach Freeball/Notball/Überball, ohne Gegnerangriff).
+  // Direkter Punkt = KILL/BLOCK_OUT. Die K3-Summe stimmt mit summarize().counterAttackPoints überein.
   function transitionStats(rallies) {
-    const rows = attackRows(rallies).filter(row => row.phase === 'K2' || row.phase === 'K3');
-    const part = list => ({ ...count(list),
-      players: [...groupBy(list, row => row.player)].map(([player, entries]) => ({ player, ...count(entries) })).sort((a, b) => b.attempts - a.attempts),
-      routes: [...groupBy(list, row => row.route)].map(([route, entries]) => ({ route, ...count(entries) })).sort((a, b) => b.attempts - a.attempts) });
-    return { ...part(rows), K2: part(rows.filter(row => row.phase === 'K2')), K3: part(rows.filter(row => row.phase === 'K3')) };
+    const rows = attackRows(rallies);
+    const split = list => ({ ...count(list), breakpoint: count(list.filter(row => row.phase === 'K2')), sideout: count(list.filter(row => row.phase === 'K1')),
+      phaseOpen: count(list.filter(row => row.phase !== 'K1' && row.phase !== 'K2')) });
+    const k3 = rows.filter(row => row.situation === 'K3');
+    const free = rows.filter(row => row.situation === 'free');
+    return {
+      K3: { ...split(k3),
+        players: [...groupBy(k3, row => row.player)].map(([player, entries]) => ({ player, ...count(entries) })).sort((a, b) => b.attempts - a.attempts),
+        routes: [...groupBy(k3, row => row.route)].map(([route, entries]) => ({ route, ...count(entries) })).sort((a, b) => b.attempts - a.attempts) },
+      free: split(free),
+    };
   }
 
   // Herkunft vor dem Zuspiel: A3/D3 = perfekt, A2/D2 = gut, A1/A0/D1/D0 = schlecht, sonst offen (frei, ohne Qualität).
@@ -158,7 +170,8 @@
   // Tipp 4: Wer wackelt bei uns? Fenster der letzten Aktionen je Spieler bzw. Angriffsweg.
   function evvActions(rallies) {
     const actions = [];
-    (rallies || []).forEach((rally, rallyIndex) => {
+    (Array.isArray(rallies) ? rallies : []).forEach((rally, rallyIndex) => {
+      if (!rally || typeof rally !== 'object') return;
       const chain = rally.chain || [];
       for (const contact of chain) {
         if (contact.side !== 'EVV') continue;
@@ -237,7 +250,7 @@
   // Priorität: höhere Zahl zuerst. Klassen (dokumentiert):
   //  300+ Wer wackelt (akutes Muster, sofort ansprechbar)
   //  200+ Lage-Tipp: Aufschlagziel, wenn EVV als Nächstes aufschlägt · Annahme, wenn EVV jetzt in der schwachen Rotation annimmt
-  //  150+ Gegnerangriff · Außen gegen Block · Übergang K2/K3 · Mitte
+  //  150+ Gegnerangriff · Außen gegen Block · K3 nach Abwehr · Mitte
   //  100+ Schwächste Annahme-Rotation (nicht aktuell)
   //   80+ Aufschlagziel (nicht aktuell)
   // Innerhalb einer Klasse entscheidet die Deutlichkeit (0–99).
@@ -298,14 +311,17 @@
       ? { ...attack, route: attack.setTarget } : attack);
     if (!attacks.length) return null;
     const numberOf = options.opponentNumberOf || (() => null);
+    // Spieler-ID zählt: aktuelle Nummer aus dem Kader (nachträglich geänderte Nummer), gespeichertes Label nur als Rückfall.
     const label = attack => {
-      const number = String(attack.player ?? '').match(/^#?(\d{1,3})$/)?.[1] || (attack.playerId ? numberOf(attack.playerId) : null);
+      const current = attack.playerId ? numberOf(attack.playerId) : null;
+      const number = (current != null && current !== '' ? String(current).replace(/^#/, '') : null) || String(attack.player ?? '').match(/^#?(\d{1,3})$/)?.[1];
       return number ? `#${number}` : null;
     };
     const known = attacks.filter(attack => label(attack));
     const rank = groups => [...groups].map(([key, list]) => ({ key, list, points: list.filter(attack => attack.point).length }))
       .sort((a, b) => b.points - a.points || b.list.length - a.list.length);
     let leader = rank(groupBy(known, label))[0];
+    let byPlayer = !!leader;
     let subject = leader ? `Gegner ${leader.key}` : null;
     let route = null;
     if (leader) {
@@ -316,12 +332,17 @@
       leader = rank(groupBy(attacks.filter(attack => attack.route !== 'Unbekannt'), attack => attack.route))[0];
       subject = leader ? `Gegner über ${ROUTE_NAMES[leader.key] || leader.key}` : null;
       route = null;
+      byPlayer = false;
     }
     if (!leader || leader.points < t.attackMinPoints || leader.points / leader.list.length < t.attackMinShare) return null;
-    // Landezone der Punkte: aus der Rallye, sonst aus den Feldmarkierungen der Gegnerpunkte im Satz.
+    // Landezone nur aus Punkten, die diesem Angreifer (bzw. Angriffsweg) zugeordnet sind: Zone am Angriffskontakt,
+    // beim Spieler zusätzlich Feldmarkierungen der Gegnerpunkte mit derselben Spieler-ID. Markierungen ohne Spieler-ID
+    // und beim Angriffsweg (Markierungen kennen keinen Weg) zählen nicht: dann keine Landezone-Aussage.
     let zones = leader.list.filter(attack => attack.point && Number.isInteger(attack.targetZone)).map(attack => attack.targetZone);
-    if (zones.length < t.landingMinPoints && options.marks) {
-      const landing = scouting.killZones(options.marks, { side: 'Gegner', set: context.set ?? null });
+    const ids = new Set(leader.list.map(attack => attack.playerId).filter(Boolean));
+    if (zones.length < t.landingMinPoints && options.marks && ids.size && byPlayer) {
+      const own = (options.marks || []).filter(mark => mark && mark.playerId && ids.has(mark.playerId));
+      const landing = scouting.killZones(own, { side: 'Gegner', set: context.set ?? null });
       zones = landing.zones.flatMap(entry => Array(entry.count).fill(entry.zone));
     }
     let advice = '';
@@ -354,19 +375,23 @@
         title = finding.team ? 'Aufschlag Team' : `${who} Aufschlag`;
         text = `letzte ${finding.window}: ${plural(finding.errors, 'Fehler', 'Fehler')} → sicher ins Feld`;
       }
-      return { type: 'wobble', key, priority: 300 + severityPoints(finding.severity), title, text, n: finding.window, small: false };
+      return { type: 'wobble', key, priority: 300 + severityPoints(finding.severity), title, text, n: finding.window, small: small(finding.window) };
     });
   }
 
+  // Tipp nur auf K3 bezogen (ab transitionMin Angriffen und Quote < transitionMaxShare); Freeball als Zusatz mit eigenem Nenner.
   function transitionTip(rallies, options, t) {
     const stats = transitionStats(rallies);
-    if (stats.attempts < t.transitionMin || stats.points / stats.attempts >= t.transitionMaxShare) return null;
-    const part = stats.K3.attempts >= stats.K2.attempts ? 'K3' : 'K2';
-    const routes = stats.routes.filter(route => route.attempts >= 3).sort((a, b) => a.points / a.attempts - b.points / b.attempts || b.attempts - a.attempts);
+    const k3 = stats.K3;
+    if (k3.attempts < t.transitionMin || k3.points / k3.attempts >= t.transitionMaxShare) return null;
+    const routes = k3.routes.filter(route => route.attempts >= 3).sort((a, b) => a.points / a.attempts - b.points / b.attempts || b.attempts - a.attempts);
     const worst = routes[0] ? ` · ${ROUTE_NAMES[routes[0].route] || routes[0].route} ${routes[0].points}/${routes[0].attempts}` : '';
-    return { type: 'transition', key: 'transition', priority: 150 + severityPoints((t.transitionMaxShare - stats.points / stats.attempts) * 2),
-      title: 'Übergang K2/K3', text: `${plural(stats.points, 'direkter Punkt', 'direkte Punkte')} aus ${stats.attempts} Angriffen (K2 ${stats.K2.points}/${stats.K2.attempts}, K3 ${stats.K3.points}/${stats.K3.attempts})${worst} → hohe Bälle variieren, Block-out suchen`,
-      n: stats.attempts, part };
+    const parts = [k3.breakpoint.attempts ? `Breakpoint ${k3.breakpoint.points}/${k3.breakpoint.attempts}` : '',
+      k3.sideout.attempts ? `Sideout ${k3.sideout.points}/${k3.sideout.attempts}` : ''].filter(Boolean).join(', ');
+    const free = stats.free.attempts ? ` · Freeball ${stats.free.points}/${stats.free.attempts}` : '';
+    return { type: 'transition', key: 'transition', priority: 150 + severityPoints((t.transitionMaxShare - k3.points / k3.attempts) * 2),
+      title: 'K3 · Gegenangriff nach Abwehr', text: `${plural(k3.points, 'direkter Punkt', 'direkte Punkte')} aus ${k3.attempts}${parts ? ` (${parts})` : ''}${worst}${free} → hohe Bälle variieren, Block-out suchen`,
+      n: k3.attempts };
   }
 
   function middleTip(rallies, options, t) {
@@ -399,9 +424,14 @@
   // rallies = laufender Satz (bzw. ausgewerteter Satz), matchRallies = alle Ballwechsel des Spiels in zeitlicher Reihenfolge.
   // context = { mode: 'live'|'timeout'|'setBreak', serving, rot, oppRot, set }.
   // Optionen: nameOf(id) für EVV-Namen, opponentNumberOf(id), plan (aufgelöstes Plan-Ziel), planStats (serveTargetStats), marks.
-  function buildTips({ rallies = [], matchRallies = null, context = {}, thresholds = {}, ...options } = {}) {
+  // Robust gegen fehlende Listen und null-Einträge (z. B. beschädigte Spielstände): nur Objekte auswerten.
+  const cleanRallies = list => Array.isArray(list) ? list.filter(rally => rally && typeof rally === 'object') : [];
+  function buildTips({ rallies: rawRallies = [], matchRallies: rawMatch = null, context: rawContext = {}, thresholds = {}, ...options } = {}) {
     if (!scouting) return [];
-    const t = { ...THRESHOLDS, ...thresholds };
+    const rallies = cleanRallies(rawRallies);
+    const matchRallies = rawMatch == null ? null : cleanRallies(rawMatch);
+    const context = rawContext && typeof rawContext === 'object' ? rawContext : {};
+    const t = { ...THRESHOLDS, ...(thresholds || {}) };
     const sample = rallies.filter(knownWinner);
     const tips = [
       // Satzpause: Muster aus dem ausgewerteten Satz; live und in der Auszeit aus dem ganzen Spiel.

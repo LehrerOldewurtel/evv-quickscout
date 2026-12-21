@@ -91,12 +91,45 @@ test('Tipp 3 · Gegner-Topangreifer mit Landezone und Abwehrvorschlag', () => {
   assert.equal(tip.text, '4/5 Punkte über IV 4/5 · landet 3/4 Zone 7 (hinten links) → Position V tiefer');
   // Zu wenige Punkte (attackMinPoints = 3) → kein Tipp.
   assert.equal(buildTips({ rallies: rallies.slice(3), nameOf, context: { mode: 'timeout' } }).find(entry => entry.type === 'attack'), undefined);
-  // Ohne Nummer: Angriffsweg; Landezone aus den Feldmarkierungen.
+  // Ohne Nummer: Angriffsweg. Feldmarkierungen kennen keinen Weg → keine Landezone-Aussage (Prüfbefund M2).
   const anonymous = [1, 2, 3].map(() => k2({ oppAttack: 'KILL', oppRoute: 'II', winner: 'Gegner' }));
   const marks = [2, 2, 5].map(zone => ({ side: 'Gegner', kind: 'OPP_KILL', zone, set: 1 }));
   const routeTip = buildTips({ rallies: anonymous, marks, nameOf, context: { mode: 'timeout', set: 1 } }).find(entry => entry.type === 'attack');
   assert.equal(routeTip.title, 'Gegner über II');
-  assert.match(routeTip.text, /3\/3 Punkte · landet 2\/3 kurz in Zone 2 \(vorne Mitte\) → Abwehr hinter dem Block vorziehen/);
+  assert.equal(routeTip.text, '3/3 Punkte');
+});
+
+test('Prüfbefund M2 · Landezone nur aus Punkten des genannten Angreifers', () => {
+  const mk = (id, label, result, route) => ({ winner: result === 'KILL' ? 'Gegner' : 'EVV', servingBefore: true, rotation: 1, set: 1,
+    chain: [{ side: 'Gegner', type: 'Attack', playerId: id, player: label, route, setTarget: route, result }] });
+  const rallies = [mk('opp-1', '#9', 'KILL', 'II'), mk('opp-1', '#9', 'KILL', 'II'), mk('opp-1', '#9', 'KILL', 'II'), mk('opp-1', '#9', 'ERROR', 'II'),
+    mk('opp-2', '#4', 'KILL', 'IV'), mk('opp-2', '#4', 'KILL', 'IV')];
+  const context = { mode: 'timeout', set: 1, oppRot: 1 };
+  // Markierungen gehören zu #4 bzw. haben keine Spieler-ID: für #9 keine Landezone.
+  const foreign = [{ side: 'Gegner', kind: 'OPP_KILL', set: 1, zone: 7, playerId: 'opp-2' }, { side: 'Gegner', kind: 'OPP_KILL', set: 1, zone: 7, playerId: 'opp-2' },
+    { side: 'Gegner', kind: 'OPP_KILL', set: 1, zone: 9 }];
+  let tip = buildTips({ rallies, marks: foreign, context }).find(entry => entry.type === 'attack');
+  assert.equal(`${tip.title} | ${tip.text}`, 'Gegner #9 | 3/4 Punkte über II 3/4');
+  // Markierungen mit der Spieler-ID von #9: Landezone mit eigenem Nenner.
+  const own = [...foreign, { side: 'Gegner', kind: 'OPP_KILL', set: 1, zone: 1, playerId: 'opp-1' }, { side: 'Gegner', kind: 'OPP_KILL', set: 1, zone: 1, playerId: 'opp-1' },
+    { side: 'Gegner', kind: 'OPP_KILL', set: 1, zone: 4, playerId: 'opp-1' }];
+  tip = buildTips({ rallies, marks: own, context }).find(entry => entry.type === 'attack');
+  assert.equal(tip.text, '3/4 Punkte über II 3/4 · landet 2/3 kurz in Zone 1 (vorne links) → Abwehr hinter dem Block vorziehen');
+});
+
+test('Prüfbefund M1 · Gegnerangreifer mit aktueller Nummer der Spieler-ID, Label nur als Rückfall', () => {
+  const mk = (label, result) => ({ winner: result === 'KILL' ? 'Gegner' : 'EVV', servingBefore: true, rotation: 1, set: 1,
+    chain: [{ side: 'EVV', type: 'Serve', result: 'IN' }, { side: 'Gegner', type: 'Attack', playerId: 'opp-3', player: label, route: 'IV', setTarget: 'IV', result }] });
+  // Nummer im Satz von #7 auf #17 korrigiert: ältere Kontakte tragen noch das Label #7.
+  const rallies = [mk('#7', 'KILL'), mk('#7', 'KILL'), mk('#7', 'ERROR'), mk('#17', 'KILL'), mk('#17', 'KILL'), mk('#17', 'DEFENDED')];
+  const context = { mode: 'timeout', serving: true, rot: 1, oppRot: 1, set: 1 };
+  const tips = buildTips({ rallies, opponentNumberOf: id => (id === 'opp-3' ? '17' : null), context }).filter(entry => entry.type === 'attack');
+  assert.deepEqual(tips.map(tip => `${tip.title} | ${tip.text}`), ['Gegner #17 | 4/6 Punkte über IV 4/6']);
+  // Ohne Kadernummer: gespeichertes Label als Rückfall.
+  const fallback = buildTips({ rallies: rallies.slice(0, 3), opponentNumberOf: () => null, context }).find(entry => entry.type === 'attack');
+  assert.equal(fallback, undefined, 'nur 2 Punkte unter #7');
+  const labelOnly = buildTips({ rallies: [...rallies.slice(0, 2), mk('#7', 'KILL')], opponentNumberOf: () => null, context }).find(entry => entry.type === 'attack');
+  assert.equal(labelOnly.title, 'Gegner #7');
 });
 
 test('Tipp 4 · Wer wackelt: Annahme, Angriff und Aufschlag in den letzten N Aktionen', () => {
@@ -164,23 +197,55 @@ test('Live: genau ein Tipp, wechselt erst bei neuer Lage', () => {
   assert.equal(pickLive([], picked.state, context).tip, null);
 });
 
-test('Übergang K2/K3: direkte Punkte getrennt, je Angreifer und Weg, mit Tipp', () => {
+// Gegner-Freeball (bzw. Überball) und EVV-Angriff danach.
+function freeball({ servingBefore = true, kind = 'FREE', attacker = 'felix', route = 'IV', result = 'KILL', winner = 'EVV' } = {}) {
+  const chain = servingBefore
+    ? [{ side: 'EVV', type: 'Serve', player: 'jonas', result: 'IN' }, { side: 'Gegner', type: 'Reception', quality: 'A1' }]
+    : [{ side: 'Gegner', type: 'Serve', result: 'IN' }, { side: 'EVV', type: 'Reception', player: 'amar', quality: 'A2' },
+      { side: 'EVV', type: 'Set', target: 'IV', player: 'johann' }, { side: 'EVV', type: 'Attack', player: 'felix', route: 'IV', result: 'CONTINUE' },
+      { side: 'Gegner', type: 'Defense', quality: 'D1' }];
+  chain.push(kind === 'OVER' ? { side: 'Gegner', type: 'SecondBall', position: 2 } : { side: 'Gegner', type: 'FreeBall', kind, position: 1 });
+  if (kind === 'OVER') chain.push({ side: 'Gegner', type: 'SecondBallResult', result: 'CONTINUE' });
+  chain.push({ side: 'EVV', type: 'Defense', player: 'amar', quality: 'D3' }, { side: 'EVV', type: 'Set', target: route, player: 'johann' },
+    { side: 'EVV', type: 'Attack', player: attacker, route, result });
+  return { chain, winner, servingBefore, phase: servingBefore ? 'K2' : 'K1', rotation: 1, opponentRotation: 1, set: 1 };
+}
+
+test('Übergang (Prüfbefund H1): K3 = Angriff nach EVV-Abwehr eines Gegnerangriffs, Breakpoint/Sideout getrennt, Freeball eigener Nenner', () => {
+  const sideoutK3 = result => ({ ...k1({ result: 'CONTINUE' }), winner: result === 'KILL' ? 'EVV' : 'Gegner', chain: [...k1({ result: 'CONTINUE' }).chain,
+    { side: 'Gegner', type: 'Defense', quality: 'D3' }, { side: 'Gegner', type: 'Set', target: 'IV' }, { side: 'Gegner', type: 'Attack', route: 'IV', result: 'DEFENDED' },
+    { side: 'EVV', type: 'Defense', player: 'amar', quality: 'D1' }, { side: 'EVV', type: 'Set', target: 'IV', player: 'johann' },
+    { side: 'EVV', type: 'Attack', player: 'felix', route: 'IV', result }] });
   const rallies = [
     k2({ oppAttack: 'DEFENDED', attacker: 'felix', route: 'IV', result: 'KILL' }),
     k2({ oppAttack: 'DEFENDED', attacker: 'felix', route: 'IV', result: 'CONTINUE', winner: 'Gegner' }),
     k2({ oppAttack: 'DEFENDED', attacker: 'felix', route: 'IV', result: 'ERROR', winner: 'Gegner' }),
     k2({ oppAttack: 'DEFENDED', attacker: 'michael', route: 'IV', result: 'CONTINUE', winner: 'Gegner' }),
-    // K1 mit Gegenangriff (K3)
-    { ...k1({ result: 'CONTINUE' }), winner: 'Gegner', chain: [...k1({ result: 'CONTINUE' }).chain, { side: 'Gegner', type: 'Defense', quality: 'D3' },
-      { side: 'Gegner', type: 'Attack', route: 'IV', result: 'DEFENDED' }, { side: 'EVV', type: 'Defense', player: 'amar', quality: 'D1' },
-      { side: 'EVV', type: 'Set', target: 'IV', player: 'johann' }, { side: 'EVV', type: 'Attack', player: 'felix', route: 'IV', result: 'BLOCKED' }] },
+    sideoutK3('BLOCKED'), sideoutK3('KILL'),
+    // Freeball und Überball: kein K3, eigene Zeile.
+    freeball({ result: 'KILL' }), freeball({ kind: 'OVER', result: 'CONTINUE', winner: 'Gegner' }), freeball({ servingBefore: false, kind: 'CUT', result: 'KILL' }),
+    // Erstangriff nach Annahme (K1) und erster Angriff nach eigenem Aufschlag ohne Gegnerangriff zählen nicht.
+    k1({ result: 'KILL' }),
   ];
   const stats = transitionStats(rallies);
-  assert.deepEqual([stats.K2.points, stats.K2.attempts, stats.K3.points, stats.K3.attempts], [1, 4, 0, 1]);
-  assert.deepEqual(stats.players.find(row => row.player === 'felix'), { player: 'felix', attempts: 4, points: 1, errors: 2, smallSample: true });
+  assert.deepEqual([stats.K3.points, stats.K3.attempts], [2, 6]);
+  assert.deepEqual([stats.K3.breakpoint.points, stats.K3.breakpoint.attempts, stats.K3.sideout.points, stats.K3.sideout.attempts], [1, 4, 1, 2]);
+  assert.deepEqual([stats.free.points, stats.free.attempts, stats.free.breakpoint.attempts, stats.free.sideout.attempts], [2, 3, 2, 1]);
+  assert.deepEqual(stats.K3.players.find(row => row.player === 'felix'), { player: 'felix', attempts: 5, points: 2, errors: 2, smallSample: false });
+  // Eine Definition: K3-Summe = „K3 · Gegenangriff nach Abwehr“ der Analyse (summarize).
+  const { summarize } = require('../scouting-analysis.js');
+  assert.deepEqual(summarize(rallies).counterAttackPoints, { count: stats.K3.points, total: stats.K3.attempts });
+  // Tipp ab 5 K3-Angriffen und < 35 %: 2/6 = 33 %.
   const tip = buildTips({ rallies, nameOf, context: { mode: 'setBreak' } }).find(entry => entry.type === 'transition');
-  assert.match(tip.text, /^1 direkter Punkt aus 5 Angriffen \(K2 1\/4, K3 0\/1\) · IV 1\/5/);
+  assert.equal(tip.title, 'K3 · Gegenangriff nach Abwehr');
+  assert.equal(tip.text, '2 direkte Punkte aus 6 (Breakpoint 1/4, Sideout 1/2) · IV 2/6 · Freeball 2/3 → hohe Bälle variieren, Block-out suchen');
+  assert.equal(tip.n, 6);
+  // Freeball-Angriffe allein lösen keinen K3-Tipp aus.
+  const onlyFree = Array.from({ length: 6 }, () => freeball({ result: 'CONTINUE', winner: 'Gegner' }));
+  assert.equal(buildTips({ rallies: onlyFree, context: { mode: 'setBreak' } }).find(entry => entry.type === 'transition'), undefined);
   assert.equal(SMALL_SAMPLE, THRESHOLDS.transitionMin);
+  // Unter 5 K3-Angriffen kein Tipp.
+  assert.equal(buildTips({ rallies: rallies.slice(1, 5), context: { mode: 'setBreak' } }).find(entry => entry.type === 'transition'), undefined);
 });
 
 test('Mitte III: Kill-Quote, Trend letzte N und Qualität vor dem Zuspiel', () => {
@@ -234,7 +299,26 @@ test('Satz-1-Export Schmidt: plausible Tipps', { skip: !existsSync(exportPath) &
   assert.ok(text.some(line => /Mitte III/.test(line)), text.join('\n'));
   assert.ok(text.some(line => /Michael Angriff IV · letzte 5: 1 Punkt, 2 Fehler/.test(line)), text.join('\n'));
   assert.ok(text.some(line => /Gegner über IV · 6\/19 Punkte/.test(line)), text.join('\n'));
+  // K3 wie in der Analyse (summarize), roh ohne Importmigration; nach dem Import zeigt die App 5/10 (Browsertest).
+  const { summarize } = require('../scouting-analysis.js');
+  const k3 = transitionStats(match.rallies).K3;
+  assert.deepEqual(summarize(match.rallies).counterAttackPoints, { count: k3.points, total: k3.attempts });
+  assert.deepEqual([k3.breakpoint.attempts, k3.sideout.attempts, k3.attempts], [8, 2, 10]);
   // Lion: in der Satzmitte als Annahme-Muster (nach Ballwechsel 23).
   const mid = buildTips({ rallies: match.rallies.slice(0, 23), nameOf: id => playerNames[id] || id, context: { mode: 'live', serving: false, rot: 6, oppRot: 6, set: 1 } });
   assert.equal(`${mid[0].title} · ${mid[0].text}`, 'Lion wackelt in der Annahme · letzte 3: 3× A0/A1 (davon 2× A0) → Annahmefeld verkleinern');
+});
+
+test('Prüfbefund N3/N7 · „Wer wackelt“ markiert kleine Fenster, buildTips robust gegen null', () => {
+  const rallies = [1, 2, 3].map(() => k1({ receiver: 'lion', quality: 'A1', winner: 'Gegner' }));
+  const wobble = buildTips({ rallies, nameOf, context: { mode: 'live' } }).find(entry => entry.type === 'wobble');
+  assert.equal(wobble.n, 3);
+  assert.equal(wobble.small, true, `·n bei n < ${SMALL_SAMPLE}`);
+  const five = [1, 2, 3, 4, 5].map(() => k1({ receiver: 'lion', quality: 'A1', winner: 'Gegner' }));
+  assert.equal(buildTips({ rallies: five, nameOf, context: { mode: 'live' } }).find(entry => entry.type === 'wobble').small, false);
+  assert.deepEqual(buildTips({ rallies: null }), []);
+  assert.deepEqual(buildTips({ rallies: [null, undefined, 3], matchRallies: [null] }), []);
+  assert.doesNotThrow(() => buildTips({ rallies: [null, ...rallies], matchRallies: [...rallies, null], context: null, thresholds: null }));
+  assert.equal(buildTips({ rallies: [null, ...rallies], matchRallies: [null, ...rallies], context: { mode: 'live' } }).find(entry => entry.type === 'wobble').n, 3);
+  assert.doesNotThrow(() => { transitionStats([null]); middleStats(null); blockSituationStats([undefined]); wobbleFindings([null]); });
 });

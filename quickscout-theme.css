@@ -984,3 +984,12 @@ small.smallSample { color: var(--q1-edge); font-weight: 700; }
 .defenseMapTable select { min-height: 48px; }
 .defenseMapSetup { gap: var(--space-2); margin: var(--space-2) 0; }
 .attackTargetSetting { display: grid; gap: var(--space-1); max-width: 320px; margin: var(--space-2) 0; }
+
+/* dev.14 M3 · Gegneransichten von unserer Bank: Netz unten. */
+.liveOpponentNet.netBelow { border-bottom: 0; border-top: 3px solid rgb(255 235 215 / .75); padding: .3rem 0 0; margin-top: .25rem; }
+.oppNetBelow { text-align: center; font-size: .75rem; font-weight: 800; letter-spacing: .14em; color: var(--text-subtle, #c9d4e3);
+  border-top: 4px solid var(--text-subtle, #c9d4e3); padding-top: .15rem; margin: .2rem 0 .6rem; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-court.benchView .set-lineup-evv::before { color: #def0ff; }
+:is(#ssServePreview, #nsServePreview) .set-lineup-court.benchView .set-lineup-opponent::before { color: #ffe0e4; }
+.tacticCourt.oppBenchView .tacticNet { top: auto; bottom: 3%; }
+.tacticCourt.oppBenchView .tacticBaseline { bottom: auto; top: 4%; }

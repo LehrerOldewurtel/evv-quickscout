@@ -26,17 +26,25 @@
     const chances = [];
     const attacks = [];
     const counterAttacks = [];
+    // Jeder EVV-Angriffskontakt mit Kettenindex und Situation: 'K3' = nach dokumentierter EVV-Abwehr eines Gegnerangriffs,
+    // 'free' = nach Freeball, Notball oder Überball des Gegners (ohne Gegnerangriff), sonst null (Erstangriff nach Annahme o. ä.).
+    const evvAttacks = [];
     const chain = rally.chain || [];
     let reception = null;
     let afterDefense = false;
     let opponentAttack = false;
+    let opponentFree = false;
+    let afterFree = false;
+    let setFree = false;
     let currentSet = null;
     let currentChance = null;
-    for (const contact of chain) {
+    for (const [index, contact] of chain.entries()) {
       if (contact.side === 'Gegner') {
         reception = null;
         afterDefense = false;
+        afterFree = false;
         opponentAttack = contact.type === 'Attack' || (contact.type === 'AttackResult' && contact.result === 'DEFENDED');
+        opponentFree = ['FreeBall', 'SecondBall', 'SecondBallResult'].includes(contact.type);
         currentSet = null;
         currentChance = null;
         if (contact.type === 'FreeBall' && contact.kind === 'FREE') {
@@ -49,12 +57,15 @@
       if (contact.type === 'Reception') {
         reception = qualities[contact.quality] || null;
         afterDefense = false;
+        afterFree = false;
         continue;
       }
       if (contact.type === 'Defense') {
         reception = null;
         afterDefense = opponentAttack;
+        afterFree = !opponentAttack && opponentFree;
         opponentAttack = false;
+        opponentFree = false;
         currentSet = null;
         continue;
       }
@@ -62,14 +73,18 @@
         const target = targetFor(contact.target);
         currentSet = target ? { setter: contact.player || null, target, phase, afterDefense, quality: reception, result: null } : null;
         if (currentSet) sets.push(currentSet);
+        setFree = !!currentSet && afterFree;
         reception = null;
         afterDefense = false;
+        afterFree = false;
         continue;
       }
       if (contact.type === 'Attack') {
         const result = attackResults.has(contact.result) ? contact.result : null;
         if (result) attacks.push(result);
-        if (result && (afterDefense || currentSet?.afterDefense)) counterAttacks.push(result);
+        const counter = afterDefense || !!currentSet?.afterDefense;
+        if (result && counter) counterAttacks.push(result);
+        evvAttacks.push({ index, result, situation: counter ? 'K3' : afterFree || (currentSet && setFree) ? 'free' : null });
         const route = targetFor(contact.route);
         const linkedSet = currentSet && (!route || route === currentSet.target);
         if (linkedSet) currentSet.result = result;
@@ -83,13 +98,20 @@
       // The next attack needs a new, recorded possession and set.
       reception = null;
       afterDefense = false;
+      afterFree = false;
       currentSet = null;
       currentChance = null;
     }
     if (!chain.some(contact => contact.side === 'EVV' && contact.type === 'Attack') &&
         rally.event === 'Attack' && rally.attacker && attackResults.has(rally.result)) attacks.push(rally.result);
     const winner = ['EVV', 'Gegner'].includes(rally.winner) ? rally.winner : null;
-    return { phase, sets, attacks, counterAttacks, chances, winner };
+    return { phase, sets, attacks, counterAttacks, evvAttacks, chances, winner };
+  }
+
+  // EVV-Angriffe je Rallye mit Situation aus readRally (eine Definition für Analyse „K3 · Gegenangriff nach Abwehr“ und Coaching).
+  // Rückgabe je Rallye: Liste { index, result, situation } in Kettenreihenfolge.
+  function evvAttackSituations(rally) {
+    return rally && typeof rally === 'object' ? readRally(rally).evvAttacks : [];
   }
 
   function summarize(rallies) {
@@ -1165,7 +1187,7 @@
     if (setters.length === 2 && setters[1] - setters[0] === 3) return { position: setters[0], system: '4-2', derived: list.every((role, index) => role === rolesFromSetter(setters[0], '4-2')[index]) };
     return null;
   }
-  const api = Object.freeze({ SMALL_SAMPLE, servePlanCompliance, serveTargetStats, attackPlanCompliance, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
+  const api = Object.freeze({ SMALL_SAMPLE, evvAttackSituations, servePlanCompliance, serveTargetStats, attackPlanCompliance, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
     DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, normalizePlayerExceptions, defensePositionFor, defenseAssignment, parseLineupShortcut, rotationAssignment, zoneToDefensePosition, defenseByPosition, attackPlacement,
     ROLE_ORDERS, rolesFromSetter, setterFromRoles });
   if (typeof module !== 'undefined') module.exports = api;

@@ -171,7 +171,10 @@ test('Gegnerboard hält Setup-Hinweise und Skizzen von der aktuellen Aufstellung
   await press('#oppOpenLineup');
   const lineupPlayer = page.locator('[data-opp-player="2"]');
   assert.match(await lineupPlayer.innerText(), /#42.*P2 · Z/s);
-  assert.equal(await lineupPlayer.evaluate(el => el.style.left), '77%');
+  // dev.14 M3: Aktive Sechs von unserer Bank (vorne II · III · IV am Netz unten) → P2 vorne links (bisher rechts, 77 %).
+  // Die Skizze bleibt unverändert und unabhängig von der Aufstellung.
+  assert.equal(await lineupPlayer.evaluate(el => el.style.left), '22%');
+  assert.equal(await lineupPlayer.evaluate(el => el.style.top), '77%');
   await press('[data-opp-player="2"]');
   assert.equal(await page.locator('#oppPlayerNumber').inputValue(), '42');
 });

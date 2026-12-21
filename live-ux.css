@@ -89,8 +89,8 @@ body:not(.focusHeader) #lineupsMore { display: none; }
   }
   body.focusMode #liveOpponentSix[hidden] { display: none; }
   body.focusMode #liveOpponentSix > :not(.liveOpponentNet, .liveOpponentCourt) { grid-column: 1; }
-  body.focusMode #liveOpponentSix .liveOpponentNet { grid-column: 2; grid-row: 1; align-self: end; }
-  body.focusMode #liveOpponentSix .liveOpponentCourt { grid-column: 2; grid-row: 2 / span 3; }
+  body.focusMode #liveOpponentSix .liveOpponentCourt { grid-column: 2; grid-row: 1 / span 3; }
+  body.focusMode #liveOpponentSix .liveOpponentNet { grid-column: 2; grid-row: 4; align-self: start; }
   body.focusMode #liveOpponentSix .liveOpponentHeading { margin: 0 0 .25rem; }
   body.focusMode #flow .k1Receivers.receptionGrid:has([data-act^="pickReception|"]) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
@@ -262,3 +262,7 @@ body:not(.focusHeader) #lineupsMore { display: none; }
 @media (max-width: 640px) {
   .gkBody { grid-template-columns: minmax(0, 1fr); }
 }
+/* dev.14 Prüfbefunde N2/N8: Kopfbuttons der Live-Karte ≥ 56 px; Libero auf dem Feld wie im Live-Panel. */
+.gkDialog .oqHeadActions button, .gkDialog > button { min-height: 56px; min-width: 56px; }
+.gkCell.gkLiberoOn { background: rgb(157 202 255 / .12); }
+.gkCell.gkLiberoOn b { font-size: 1.35rem; }
