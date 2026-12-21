@@ -1,5 +1,30 @@
 # QuickScout 2.0 – Abnahme des Entwicklungsstands
 
+## Entwicklungszweig dev/agent14-tipps · Coaching-Tipps (Version unverändert 7.19.1-qs2-dev.13.1)
+
+Logik in [coaching.js](coaching.js) (reine Funktionen, Node und Browser), Anzeige in [app.js](app.js). Tipps erscheinen **live** als genau eine Zeile zwischen den Ballwechseln (K1-/K2-Startansicht, nie in einer offenen Rallye), in der **Auszeit** oben mit höchstens vier Zeilen und in der **Satzpause**. Schalter **Mehr → Coaching-Tipps: an/aus** (Standard an, pro Gerät `qs.coachTips`). Jede Aussage nennt ihren Nenner, `·n` markiert Stichproben unter `SMALL_SAMPLE` (5).
+
+| Tipp | Datenbasis | Schwelle (`THRESHOLDS`) |
+|---|---|---|
+| Aufschlagziel jetzt | `servePlan` des laufenden Satzes, Gegner-Rotation jetzt; Plan aus `resolveServePlan` mit `serveTargetStats` | Empfehlung ab 2 bewerteten Aufschlägen, dazu mind. 2 Druckaufschläge und ≥ 50 % Druck. „Plan prüfen“ wie bisher (`check`), mit Alternative aus den Daten. „Nicht auf …“ ab 2 bewerteten Annahmen mit A3 |
+| Schwächste Annahme-Rotation | `receivePlan` je EVV-Rotation, Annehmer je Rotation | ab 3 K1-Ballwechseln und Sideout < 50 %. Nennt den Annehmer mit den meisten A0/A1 oder „Annahme sauber“ plus „nach A3/A2 nur x/y → Erstangriff klären“ (ab 2) |
+| Gegnerangriff | `opponentAttacks`, Spieler mit Nummer, sonst Angriffsweg (ältere Stände: Zuspielziel) | ab 3 Punkten und ≥ 30 % der Versuche. Landezone (Rallye, sonst Feldmarkierungen `killZones`) ab 2 Punkten, häufigste Zone mit ≥ der Hälfte → Position I/V/VI tiefer/besetzen, Zone 1–3 „Abwehr hinter dem Block vorziehen“ |
+| Wer wackelt | letzte Aktionen je Spieler bzw. Angriffsweg (ganzes Spiel) | Annahme: letzte 5, mind. 3, davon ≥ 3 A0/A1 · Angriff: letzte 5, mind. 4, Fehler+geblockt ≥ 2 und > Punkte (je Spieler, sonst je Weg) · Aufschlag: letzte 4, mind. 3, ≥ 2 Fehler; Team letzte 6 mit ≥ 3 Fehlern · live/Auszeit nur, wenn die letzte Aktion höchstens 8 Ballwechsel zurückliegt |
+| Übergang K2/K3 | `transitionStats`: K2 = erster EVV-Angriff nach eigenem Aufschlag, K3 = jeder weitere Angriff der Rallye; direkter Punkt = KILL/BLOCK_OUT | ab 5 Angriffen und Quote < 35 %, schwächster Weg ab 3 |
+| Mitte III | `middleStats`: gesamt, letzte 5, nach Qualität vor dem Zuspiel (A3/D3, A2/D2, A1/A0/D1/D0, offen) | ab 5 Angriffen und Kill-Quote < 30 %, oder nach A2 oder schlechter ab 3 Angriffen < 25 % |
+| Außen gegen Block | `blockSituationStats`: IV/II nach `oppBlock` | je Weg und Blocksituation ab 3 Angriffen und Punktquote < 25 % |
+
+**Priorität** (höher zuerst): 300+ Wer wackelt · 200+ Lage-Tipp (Aufschlagziel, wenn EVV als Nächstes aufschlägt; Annahme, wenn EVV jetzt in der schwachen Rotation annimmt) · 150+ Gegnerangriff, Übergang, Mitte, Außen gegen Block · 100+ schwächste Annahme-Rotation · 80+ Aufschlagziel. Innerhalb der Klasse entscheidet die Deutlichkeit. Auszeit/Satzpause: zuerst je Tippart der wichtigste, höchstens 4. **Live** wechselt der Tipp nur bei neuer Lage (Satz, Aufschlagrecht, EVV- oder Gegner-Rotation), wenn der bisherige Tipp entfällt oder ein neu aufgetretener Tipp wichtiger ist. Satzpause: „Wer wackelt“ aus dem Satz ohne Aktualitätsgrenze.
+
+**Blocksituation (optional).** Beim EVV-Angriffsergebnis „Block: kein / Einer / Doppel“ und danach „Linie zu / Diagonal zu“ (Touch ≥ 48 px, kein Pflichtschritt, erneutes Antippen hebt auf). Gespeichert am EVV-Attack-Kontakt als `oppBlock: {count: 0|1|2, closed: "line"|"cross"|null}`; alte Daten ohne Feld zählen als „ohne Angabe“. Video-Nacherfassung: `0/1/2` und `L/D`. Auswertung unter **Analyse → Übergang** (Übergang K2/K3, Mitte III, Außen gegen Block).
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Unit-Tests | 11 in [tests/coaching.test.js](tests/coaching.test.js): alle Tipparten, Schwellen, Priorisierung, Live-Wechselregel, keine Tipps ohne Daten, Satz-1-Export Schmidt (lokal, nicht im Repository) |
+| Browser | [tests/coaching.browser.cjs](tests/coaching.browser.cjs): Live-Zeile nach Rallyes und nicht in offener Rallye, Blocksituation am Angriff, Auszeit oben ≤ 4, Schalter mit Reload, Satzpause, Analyse; quer 1180 × 820 und hoch 820 × 1180 (Touch); Video-Kürzel |
+| Regression | 144 Node-Tests, 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte, 97 Chromium-Tests. **NICHT GETESTET:** WebKit und physisches iPad |
+| Screenshots | `docs/qa/screenshots/dev14-tipps-{live,auszeit,satzpause}-{quer,hoch}.png` |
+
 ## Version dev.13 · Nachtrag Libero pro Spiel
 
 | Prüfpunkt | Nachweis |

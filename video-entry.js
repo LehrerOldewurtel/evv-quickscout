@@ -98,6 +98,7 @@
     if (receptionRows().length && (typeof draft === "undefined" || draft.step === "oppReception")) return "oppReception";
     if (actsStartingWith("rec|").length) return "evvReceptionGrade";
     if (act("serve|IN")) return "k2";
+    if (act("fin|KILL")) return "evvAttackResult";
     if (actsStartingWith("pickReception|").length) return "k1";
     return "other";
   }
@@ -119,6 +120,7 @@
     oppReception: [["1–9", "Zielzone (ohne gewählte Zeile)"], ["Q / W / E", "Standfloat / Sprungfloat / Topspin"], ["↑ / ↓", "Empfänger wählen"], ["3 / 2 / 1 / 0", "A3 / A2 / A1 / A0 (mit gewählter Zeile)"], ["Esc", "Zeilenwahl aufheben"]],
     k1: [["1–5", "Empfänger in Reihenfolge"], ["A", "Gegner-Ass"], ["O", "Gegner · Aus"], ["N", "Gegner · Netz"]],
     evvReceptionGrade: [["3 / 2 / 1 / 0", "A3 / A2 / A1 / A0"]],
+    evvAttackResult: [["0 / 1 / 2", "Block kein / Einer / Doppel (optional)"], ["L / D", "Linie zu / Diagonal zu"]],
   };
   const COMMON = [["Backspace", "Undo"], ["Esc", "Zurück"], ["+", "Quick EVV"], ["-", "Quick Gegner"], ["T", "Videozeit eingeben"]];
 
@@ -131,6 +133,7 @@
     if (mode === "k2") return "EVV-Aufschlag · Leertaste, A, O oder N";
     if (mode === "k1") return "EVV-Annahme · Ziffer = Empfänger";
     if (mode === "evvReceptionGrade") return "EVV-Annahmequalität · 3/2/1/0";
+    if (mode === "evvAttackResult") return "EVV-Angriff · Block mit 0/1/2, L/D, dann Ergebnis antippen";
     return "Kürzel: Backspace, Esc, + und -";
   }
 
@@ -213,6 +216,12 @@
       if (lower === "a") return click(act("opponentServeAce"));
       if (lower === "o") return click(act("opponentServeError|OUT"));
       if (lower === "n") return click(act("opponentServeError|NET"));
+      return false;
+    }
+    if (mode === "evvAttackResult") {
+      if (/^[0-2]$/.test(key)) return click(act(`ob|${key}`));
+      if (lower === "l") return click(act("oc|line"));
+      if (lower === "d") return click(act("oc|cross"));
       return false;
     }
     if (mode === "evvReceptionGrade") {

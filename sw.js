@@ -24,7 +24,7 @@ const LAUNCHERS=new Set(['start.html','spiel.html']);
 const PAGES=new Set(['','index.html',...LAUNCHERS]);
 const ASSETS=new Set([
  'index.html',...LAUNCHERS,'styles.css','quickscout-theme.css','live-ux.css','version.js','app.js','compact.js','manifest.webmanifest',
- 'roster.js','formationen.js','court-board.js','court-board.css','scouting-analysis.js','matchplan.js','matchplan.css','video-entry.js','video-entry.css',
+ 'roster.js','formationen.js','court-board.js','court-board.css','scouting-analysis.js','coaching.js','matchplan.js','matchplan.css','video-entry.js','video-entry.css',
 ]);
 
 // Seiten ohne Kennzeichen laden, alle übrigen Dateien mit ?v=ASSET_TAG. Das CDN kann für die

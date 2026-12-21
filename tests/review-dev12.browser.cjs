@@ -14,7 +14,7 @@ const assets = new Map([
   ['sw.js', 'text/javascript'], ['version.js', 'text/javascript'], ['styles.css', 'text/css'],
   ['manifest.webmanifest', 'application/manifest+json'],
   ['formationen.js', 'text/javascript'], ['court-board.js', 'text/javascript'],
-  ['scouting-analysis.js', 'text/javascript'], ['matchplan.js', 'text/javascript'],
+  ['scouting-analysis.js', 'text/javascript'], ['coaching.js', 'text/javascript'], ['matchplan.js', 'text/javascript'],
   ['court-board.css', 'text/css'], ['matchplan.css', 'text/css'], ['quickscout-theme.css', 'text/css'], ['live-ux.css', 'text/css'],
   ['roster.js', 'text/javascript'], ['video-entry.js', 'text/javascript'], ['video-entry.css', 'text/css'],
 ]);

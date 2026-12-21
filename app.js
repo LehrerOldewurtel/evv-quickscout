@@ -1765,7 +1765,7 @@ function showTimeoutCourt(){
  const k2=plan?.rateStatus(liveMetrics?.k2||{count:0,total:0},config.rates.k2,config.minSample);
  const leaderText=opponentLeader?`#${esc(opponentLeader.number)}${opponentLeader.position?` · P${opponentLeader.position}`:""} · ${opponentLeader.tied>1?"Gleichstand":"meiste dokumentierte Angriffspunkte"} · ${opponentLeader.points}/${opponentLeader.attempts} · ${opponentLeader.rotation?`S${st.set}, Gegner-R${st.oppRot}`:"Match"}${opponentLeader.route?` · ${esc(opponentLeader.route.name)} ${opponentLeader.route.points}/${opponentLeader.route.attempts}`:""}`:"Für die aktuelle Gegner-Sechs fehlen zugeordnete Angriffspunkte.";
  modal(`<h2>Auszeit · ${st.e}:${st.o}</h2><p class="small">EVV – ${esc(opponent.name)} · Satz ${st.set} · ${esc(setterPositionLabel(currentSetterPosition()))} · ${timeoutSummary()}</p>
- ${timeoutQuickLines(opponentLeader)}
+ ${coachTipBlock("timeout",{id:"coachTimeout",title:"Coaching-Tipps"})}${timeoutQuickLines(opponentLeader)}
  <div class="timeoutAnalysis">
   <section id="timeoutServe"><h3>1. Aufschlag · laufender Satz</h3>${servePlanHint(st.oppRot)}${servePlanHint(st.oppRot%6+1,{compact:true})}${servePressure(serves)}${servePlan?`<p>Ziel #${servePlan.number}: ${servePlan.count}/${servePlan.total} · ${servePlan.unknown} ohne belegten Empfänger. A0/A1: ${servePlan.weak}/${servePlan.rated} bei #${servePlan.number}.</p>`:""}${k2?`<p>K2: ${k2.count}/${k2.total} (${pct(k2.count,k2.total)}) · Soll ${config.rates.k2} %${k2.status==="neutral"?" · kleine Stichprobe":""}</p>`:""}<details><summary>Aufschläge im laufenden Satz</summary>${serveReport(rr)}</details></section>
   <section id="timeoutLosses"><h3>2. Wo verlieren wir Punkte?</h3>${unforcedReport(rr)}${lossReport(rr)}</section>
@@ -2386,6 +2386,30 @@ function opponentDefenseFields(zone){
  const who=defender?{playerId:defender.player.id||null,player:defender.player.number?"#"+defender.player.number:"",position:defender.position,role:defender.player.role&&defender.player.role!=="?"?defender.player.role:null}:{};
  return {defensePosition:target,placementZone:zone,...who};
 }
+// Optionale Blocksituation am EVV-Angriff (dev.14): oppBlock = {count:0|1|2, closed:"line"|"cross"|null}. Kein Pflichtschritt.
+function blockSituationInline(){
+ const attack=lastEvvAttack();
+ if(!attack)return "";
+ const block=globalThis.EVV_COACHING?.normalizeBlock(attack.oppBlock)||null;
+ const count=[[0,"kein"],[1,"Einer"],[2,"Doppel"]].map(([value,label])=>`<button type="button" data-act="ob|${value}" aria-pressed="${block?.count===value}">${label}</button>`).join("");
+ const closed=[["line","Linie zu"],["cross","Diagonal zu"]].map(([value,label])=>`<button type="button" data-act="oc|${value}" aria-pressed="${block?.closed===value}"${block?.count>0?"":" disabled"}>${label}</button>`).join("");
+ return `<div class="serveInline blockSituationInline" role="group" aria-label="Blocksituation (optional)"><div class="serveInlineLabel">Block <small>(optional · vor dem Ergebnis antippen)</small></div><div class="blockSituationButtons">${count}<span class="blockSituationGap" aria-hidden="true"></span>${closed}</div></div>`;
+}
+function setBlockSituation(kind,value){
+ const attack=lastEvvAttack();
+ if(!attack||draft.step!=="evvAttackResult")return false;
+ const block=globalThis.EVV_COACHING?.normalizeBlock(attack.oppBlock)||null;
+ if(kind==="count"){
+  const count=Number(value);
+  if(![0,1,2].includes(count))return false;
+  if(block?.count===count)delete attack.oppBlock;
+  else attack.oppBlock={count,closed:count>0?block?.closed||null:null};
+ }else{
+  if(!["line","cross"].includes(value)||!(block?.count>0))return false;
+  attack.oppBlock={count:block.count,closed:block.closed===value?null:value};
+ }
+ return true;
+}
 function attackPlacementInline({late=false}={}){
  const attack=lastEvvAttack();
  if(!attack)return "";
@@ -2454,6 +2478,11 @@ function action(s){
    setServeObservation({kind:saved.kind===a[1]&&!saved.prefilled?"":a[1],prefilled:false});
   }
   return render();
+ }
+ if(a[0]==="ob"||a[0]==="oc"){
+  // Optionale Blocksituation: Beobachtung am EVV-Angriff, kein eigener Rallye-Schritt.
+  if(setBlockSituation(a[0]==="ob"?"count":"closed",a[1]))render();
+  return;
  }
  if(a[0]==="pz"){
   // Optionale Angriffsplatzierung: Beobachtung am EVV-Angriff, kein eigener Rallye-Schritt.
@@ -2599,7 +2628,7 @@ function rally(){
  if(!st.started)return $("flow").innerHTML="<h2>Bereit</h2><p>Spiel einrichten und starten.</p>";
  if(view!=="live")return historical();
  if(st.matchEnded)return $("flow").innerHTML=`<div class="banner">MATCH BEENDET · ${setWins("EVV")}:${setWins("Gegner")} Sätze</div>${summary(allRallies())}<button id="finishedNew" class="primary">Neues Spiel</button>`;
- if(st.setEnded){$("flow").innerHTML=`<div class="banner">SATZ ${st.set} BEENDET · ${st.e}:${st.o}</div>${summary(st.rallies)}<button id="prep" class="primary">Nächsten Satz vorbereiten</button>`;$("prep").onclick=prepareNextSet;return}
+ if(st.setEnded){$("flow").innerHTML=`<div class="banner">SATZ ${st.set} BEENDET · ${st.e}:${st.o}</div>${summary(st.rallies)}${coachTipBlock("setBreak",{id:"coachSetBreak",title:`Coaching-Tipps · Satz ${st.set}`})}<button id="prep" class="primary">Nächsten Satz vorbereiten</button>`;$("prep").onclick=prepareNextSet;return}
  if(draft.step==="evvReceptionGrade"){
   $("flow").innerHTML=flowHead(`${esc(nm(draft.receiver))} · Annahmequalität`)+
    `<div class="grid4 receptionGrades">${["A3","A2","A1","A0"].map(grade=>B(grade,`rec|${draft.receiver}|${grade}`,grade==="A3"?"good":grade==="A0"?"bad":"")).join("")}</div>${receptionZoneButton("EVV",draft.receiver)}`+
@@ -2632,7 +2661,7 @@ function rally(){
  }
  if(draft.step==="evvAttackResult"){
   const blockers=opponentBlockPlayers().map(player=>`<option value="${esc(player.id)}"${player.id===draft.opponentBlocker?" selected":""}>P${player.position} · ${esc(opponentPlayerLabel(player))}</option>`).join("");
-  $("flow").innerHTML=flowHead("EVV · Angriffsergebnis")+`<div class="grid2">${B("KILL","fin|KILL","good")}${B("Angriffsfehler","fin|ERROR","bad")}${B("Eigenfehler","fin|UNFORCED","bad")}${B("GEGNER VERTEIDIGT · weiter","fin|CONTINUE","blue")}</div><label>Gegnerblocker (optional)<select id="oppBlockerId"><option value="">Offen</option>${blockers}</select></label><div class="grid2">${B("BLOCKPUNKT GEGNER","fin|BLOCKED","bad")}${B("BLOCK-OUT · EVV Punkt","fin|BLOCK_OUT","good")}${B("BLOCKABPRALLER · EVV weiter","fin|BLOCK_CONTINUE","blue")}${B("BLOCKTOUCH · Gegner weiter","fin|BLOCK_OPP_CONTINUE","blue")}</div>`;
+  $("flow").innerHTML=flowHead("EVV · Angriffsergebnis")+`<div class="grid2">${B("KILL","fin|KILL","good")}${B("Angriffsfehler","fin|ERROR","bad")}${B("Eigenfehler","fin|UNFORCED","bad")}${B("GEGNER VERTEIDIGT · weiter","fin|CONTINUE","blue")}</div><label>Gegnerblocker (optional)<select id="oppBlockerId"><option value="">Offen</option>${blockers}</select></label><div class="grid2">${B("BLOCKPUNKT GEGNER","fin|BLOCKED","bad")}${B("BLOCK-OUT · EVV Punkt","fin|BLOCK_OUT","good")}${B("BLOCKABPRALLER · EVV weiter","fin|BLOCK_CONTINUE","blue")}${B("BLOCKTOUCH · Gegner weiter","fin|BLOCK_OPP_CONTINUE","blue")}</div>${blockSituationInline()}`;
   $("oppBlockerId").onchange=event=>{draft.opponentBlocker=event.target.value};
   bindActs();return;
  }
@@ -2655,10 +2684,10 @@ function rally(){
    const label=`<strong class="receiverName">${esc(nm(id))}</strong> <span class="receiverMeta">${number&&number!=="?"?"#"+esc(number)+" · ":""}P${courtPos(id)}${role?" · "+esc(role):""}</span>`;
    return `<div class="row">${B(label,`pickReception|${id}`,"reception-player")}</div>`;
   }).join("");
-  $("flow").innerHTML=`<div class="sectionTitle liveStepHead"><div class="liveStepTitle"><h2>K1 · Annahme</h2>${k1Context()}</div>${B("Annahme anpassen","receptionPlanner","liveStepTool")}</div><div class="receptionGrid k1Receivers">${rows}</div>
+  $("flow").innerHTML=`${coachLiveLine()}<div class="sectionTitle liveStepHead"><div class="liveStepTitle"><h2>K1 · Annahme</h2>${k1Context()}</div>${B("Annahme anpassen","receptionPlanner","liveStepTool")}</div><div class="receptionGrid k1Receivers">${rows}</div>
   <div class="grid3 opponentServeOutcome">${B("Gegner-Ass","opponentServeAce","bad")}${B("Gegner · Aus","opponentServeError|OUT","good")}${B("Gegner · Netz","opponentServeError|NET","good")}</div>${opponentServeDetails()}${quickPoints}${rallyTools}`;
  } else {
-  $("flow").innerHTML=`<h2>K2 · Aufschlag · ${esc(currentServer())}</h2>${planLiveLine()}${servePlanHint(st.oppRot,{compact:!!resolvePlan(st.oppRot,currentServerId())})}<div class="grid4">${B("Im Spiel","serve|IN","blue")}${B("Ass","serve|ACE","good")}${B("Aus","serve|OUT","bad")}${B("Netz","serve|NET","bad")}</div>${quickPoints}${rallyTools}`;
+  $("flow").innerHTML=`${coachLiveLine()}<h2>K2 · Aufschlag · ${esc(currentServer())}</h2>${planLiveLine()}${servePlanHint(st.oppRot,{compact:!!resolvePlan(st.oppRot,currentServerId())})}<div class="grid4">${B("Im Spiel","serve|IN","blue")}${B("Ass","serve|ACE","good")}${B("Aus","serve|OUT","bad")}${B("Netz","serve|NET","bad")}</div>${quickPoints}${rallyTools}`;
  }
  bindActs()
 }
@@ -3582,6 +3611,58 @@ function timeoutQuickLines(opponentLeader){
  const landingText=zone&&zone.count>=2?` · Punkte landen meist in Zone ${zone.zone} (${ZONE_NAMES[zone.zone]}) ${zone.count}/${landing.total}`:"";
  return `<section id="timeoutQuick" class="timeoutQuick" aria-label="Sofort-Hinweise · laufender Satz ${st.set}"><p data-quick="plan">${planTimeoutLine()}</p><p data-quick="serve">${serveLine}</p><p data-quick="receive">${receiveLine}</p><p data-quick="attack">${leaderLine}${landingText}</p><p data-quick="target">${attackTargetLine(st.rallies)}</p>${defenseWeakLine(st.rallies)?`<p data-quick="defense">${defenseWeakLine(st.rallies)}</p>`:""}<p class="small">Laufender Satz ${st.set} · ·n = kleine Stichprobe unter ${smallSampleLimit()}</p></section>`;
 }
+// ---------------------------------------------------------------- Coaching-Tipps (dev.14)
+// Logik in coaching.js. Live: eine Zeile zwischen den Ballwechseln · Auszeit: oben, höchstens 4 Zeilen · Satzpause.
+let coachTips=(()=>{try{return localStorage.getItem("qs.coachTips")!=="0"}catch(error){return true}})();
+let coachLiveState=null;
+function coachContext(mode){return {mode,serving:st.serving,rot:st.rot,oppRot:st.oppRot,set:st.set}}
+function coachTipList(mode,rallies=st.rallies){
+ const api=globalThis.EVV_COACHING;
+ if(!api||!coachTips)return [];
+ const plan=mode==="setBreak"?null:resolvePlan(st.oppRot,nextEvvServerId());
+ const planStats=plan?globalThis.EVV_SCOUTING?.serveTargetStats?.(allRallies(),plan,{numberOf:planNumberOf}):null;
+ return api.buildTips({rallies,matchRallies:allRallies(),marks:st.marks,nameOf:nm,opponentNumberOf:planNumberOf,plan,planStats,context:coachContext(mode)});
+}
+function coachTipHtml(tip){return `<b>${esc(tip.title)}</b> · ${esc(tip.text)}${tip.small?sampleMark(tip.n):""}`}
+function coachLiveLine(){
+ if(!coachTips||!canRecordBetweenRallies())return "";
+ const picked=globalThis.EVV_COACHING?.pickLive(coachTipList("live"),coachLiveState,coachContext("live"));
+ if(!picked)return "";
+ coachLiveState=picked.state;
+ return picked.tip?`<p id="coachLiveTip" class="coachTip coachLive" data-tip-type="${esc(picked.tip.type)}" data-tip-key="${esc(picked.tip.key)}" role="status">${coachTipHtml(picked.tip)}</p>`:"";
+}
+function coachTipBlock(mode,{id,title}){
+ if(!coachTips)return "";
+ const tips=globalThis.EVV_COACHING?.topTips(coachTipList(mode),4)||[];
+ const rows=tips.map(tip=>`<li data-tip-type="${esc(tip.type)}" data-tip-key="${esc(tip.key)}">${coachTipHtml(tip)}</li>`).join("");
+ return `<section id="${id}" class="coachTips" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${rows?`<ol>${rows}</ol>`:'<p class="small">Noch keine Tipps: zu wenige erfasste Aktionen.</p>'}</section>`;
+}
+function bindCoachTipsToggle(){
+ const more=$("extraActions");
+ if(!more?.insertAdjacentHTML)return;
+ more.insertAdjacentHTML("afterbegin",`<button id="coachTipsToggle" type="button" aria-pressed="${coachTips}">Coaching-Tipps: ${coachTips?"an":"aus"}</button>`);
+ $("coachTipsToggle").onclick=()=>{
+  coachTips=!coachTips;coachLiveState=null;
+  try{localStorage.setItem("qs.coachTips",coachTips?"1":"0")}catch(error){}
+  $("coachTipsToggle").textContent=`Coaching-Tipps: ${coachTips?"an":"aus"}`;
+  $("coachTipsToggle").setAttribute("aria-pressed",String(coachTips));
+  render(false);
+  toast(coachTips?"Coaching-Tipps an":"Coaching-Tipps aus");
+ };
+}
+// Analyse: Übergang K2/K3, Mitte nach Pass-Qualität und Außenangriff nach Blocksituation.
+function coachingReport(rallies,{title="Übergang, Mitte und Block"}={}){
+ const api=globalThis.EVV_COACHING;
+ if(!api)return "";
+ const tr=api.transitionStats(rallies),mid=api.middleStats(rallies),blk=api.blockSituationStats(rallies);
+ const line=(label,row)=>`<tr><th scope="row">${esc(label)}${sampleMark(row.attempts)}</th><td>${row.points}/${row.attempts}</td><td>${pct(row.points,row.attempts)}</td><td>${row.errors}</td></tr>`;
+ const head=`<thead><tr><th></th><th>Direkte Punkte</th><th>Quote</th><th>Fehler/geblockt</th></tr></thead>`;
+ const transition=tr.attempts?`<table class="statsTable" data-coach-table="transition">${head}<tbody>${line("K2 · nach eigenem Aufschlag",tr.K2)}${line("K3 · Gegenangriff",tr.K3)}${tr.players.map(row=>line(evvPlayerLabel(row.player),row)).join("")}${tr.routes.map(row=>line(`Weg ${ATTACK_ROUTE_NAMES[row.route]||row.route}`,row)).join("")}</tbody></table>`:'<p class="small">Noch keine Angriffe im Übergang.</p>';
+ const middle=mid.attempts?`<table class="statsTable" data-coach-table="middle">${head}<tbody>${line("Mitte III gesamt",mid)}${line(`Letzte ${mid.recent.attempts}`,mid.recent)}${mid.sources.map(row=>line(row.label,row)).join("")}</tbody></table>`:'<p class="small">Noch keine Angriffe über die Mitte.</p>';
+ const blockRows=blk.groups.map(row=>`<tr><th scope="row">${esc(row.route)} · ${esc(row.label)}${sampleMark(row.attempts)}</th><td>${row.attempts}</td><td>${row.kill}</td><td>${row.blockOut}</td><td>${row.blocked}</td><td>${row.error}</td><td>${row.easy}</td></tr>`).join("");
+ const block=blk.total?`<table class="statsTable" data-coach-table="block"><thead><tr><th>Außen nach Block</th><th>Angriffe</th><th>Kill</th><th>Block-out</th><th>Geblockt</th><th>Fehler</th><th>Zu einfach</th></tr></thead><tbody>${blockRows}</tbody></table><p class="small">${blk.recorded} von ${blk.total} Außenangriffen mit Blockangabe (optional beim Angriffsergebnis).</p>`:'<p class="small">Noch keine Außenangriffe IV/II.</p>';
+ return `<h2>${title}</h2><p class="small">Direkter Punkt = KILL oder Block-out. K2 = erster Angriff nach eigenem Aufschlag, K3 = jeder weitere Angriff in der Rallye. Herkunft = Annahme- bzw. Abwehrqualität vor dem Zuspiel.</p><h3>Übergang K2/K3</h3>${transition}<h3>Mitte III</h3>${middle}<h3>Außenangriff gegen Block</h3>${block}`;
+}
 function serveReport(rallies){
  const groups=new Map();
  for(const serve of globalThis.EVV_SCOUTING?.serveAttempts(rallies)||[]){
@@ -3977,11 +4058,12 @@ function stats(){
  const receptions=globalThis.EVV_SCOUTING?.receptionAttempts?.(rr)||[];
  const training=trainingSummaryFor(scope);
  const coverage=scope.set===null?matchCoverage(unscoutedFirstSet(),"analysisCoverage"):"";
- $("flow").innerHTML=`<div class="analysisLinks" aria-label="Analysebereiche"><a href="#trainingReport">Training</a><a href="#playerReport">EVV</a><a href="#opponentAttackReport">Gegnerangriff</a><a href="#receivePlanReport">Unsere Annahme</a><a href="#attackPlacementReport">Angriff</a><a href="#defensePositionReport">Abwehrposition</a><a href="#setComparison">Satzvergleich</a><a href="#planComplianceReport">Soll/Ist</a><a href="#serveReport">Aufschlag</a><a href="#receptionReport">Annahme</a><a href="#blockReport">Block</a><a href="#scoutingAnalysis">Zuspiel / K3</a></div>
+ $("flow").innerHTML=`<div class="analysisLinks" aria-label="Analysebereiche"><a href="#trainingReport">Training</a><a href="#playerReport">EVV</a><a href="#opponentAttackReport">Gegnerangriff</a><a href="#receivePlanReport">Unsere Annahme</a><a href="#attackPlacementReport">Angriff</a><a href="#coachingReport">Übergang</a><a href="#defensePositionReport">Abwehrposition</a><a href="#setComparison">Satzvergleich</a><a href="#planComplianceReport">Soll/Ist</a><a href="#serveReport">Aufschlag</a><a href="#receptionReport">Annahme</a><a href="#blockReport">Block</a><a href="#scoutingAnalysis">Zuspiel / K3</a></div>
  ${scopeHeading(scope,"analysisScope")}${coverage}<div class="analysisTools"><label class="analysisDate">Spieldatum<input id="analysisMatchDate" type="date" value="${esc(scope.date)}"></label><button id="analysisImport" type="button">Spielstand importieren</button></div>
  ${renderTrainingReport(scope,training)}
  <section id="receivePlanReport">${receivePlanReport(rr,{title:`Unsere Annahme · K1 je Rotation · ${esc(scope.label)}`,marks:scope.marks})}</section>
  <section id="attackPlacementReport">${attackPlacementReport(rr,{title:`Unser Angriff · Platzierung · ${esc(scope.label)}`})}</section>
+ <section id="coachingReport">${coachingReport(rr,{title:`Übergang, Mitte und Block · ${esc(scope.label)}`})}</section>
  <section id="defensePositionReport">${defensePositionReport(rr,{title:`Abwehr und Annahme nach Position · ${esc(scope.label)}`})}</section>
  <section id="setComparison">${setComparisonReport(allRallies())}</section>
  <section id="playerReport">${fullStatsFrom(rr,label)}</section><section id="opponentAttackReport"><label class="analysisDate"><input id="observedOpponentFormation" type="checkbox"> Nur mit beobachteter Formation</label><div id="opponentAttackData">${opponentAttackReport(rr)}</div></section>
@@ -5320,7 +5402,7 @@ $("exportData").onclick=exportData;$("importData").onclick=importData;$("printRe
  $("toEVV").onclick=()=>record("EVV");
  $("toOpp").onclick=()=>record("Gegner");
  $("toCancel").onclick=closeModal;
-};$("nextSet").onclick=prepareNextSet;bindLineupCorrection();bindFocusToggle();bindKaderButton();bindDefenseMapButton();bindOpponentQuickButton();
+};$("nextSet").onclick=prepareNextSet;bindLineupCorrection();bindFocusToggle();bindCoachTipsToggle();bindKaderButton();bindDefenseMapButton();bindOpponentQuickButton();
 
 // ---------- iPad/Safari voice layer ----------
 let voiceRec=null,voiceListening=false,voicePending=null;
