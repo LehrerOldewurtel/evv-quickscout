@@ -1146,8 +1146,28 @@
     return { set, minSample: minimum, targetZone: fallback, ...total, missingZone: total.total - total.withZone,
       routes: routes.filter(entry => entry.total || entry.planned) };
   }
+  // ---------- dev.14a: Aufstellungskarte · Rollen aus der Zuspielerposition ----------
+  // Rotationsreihenfolge = Aufschlagreihenfolge P1 → P2 → … → P6. Im 5-1 folgt dem Zuspieler der Außen,
+  // dem Außen die Mitte, dann der Diagonal (gegenüber dem Zuspieler), wieder Außen und Mitte.
+  // Im 4-2 stehen zwei Zuspieler gegenüber, dazwischen je Außen und Mitte.
+  const ROLE_ORDERS = Object.freeze({ '5-1': Object.freeze(['Z', 'AA', 'MB', 'D', 'AA', 'MB']), '4-2': Object.freeze(['Z', 'AA', 'MB', 'Z', 'AA', 'MB']) });
+  // setterPosition: Regelplatz 1–6 des (eines) Zuspielers. Liefert die Rollen für P1–P6 (Index 0 = P1) oder null.
+  function rolesFromSetter(setterPosition, system = '5-1') {
+    const order = ROLE_ORDERS[system];
+    if (!order || !Number.isInteger(setterPosition) || setterPosition < 1 || setterPosition > 6) return null;
+    return [0, 1, 2, 3, 4, 5].map(index => order[(index - (setterPosition - 1) + 6) % 6]);
+  }
+  // Erkennt System und Zuspielerposition aus vorhandenen Rollen (P1–P6), sonst null.
+  function setterFromRoles(roles) {
+    const list = Array.isArray(roles) ? roles.slice(0, 6) : [];
+    const setters = list.flatMap((role, index) => role === 'Z' ? [index + 1] : []);
+    if (setters.length === 1) return { position: setters[0], system: '5-1', derived: list.every((role, index) => role === rolesFromSetter(setters[0], '5-1')[index]) };
+    if (setters.length === 2 && setters[1] - setters[0] === 3) return { position: setters[0], system: '4-2', derived: list.every((role, index) => role === rolesFromSetter(setters[0], '4-2')[index]) };
+    return null;
+  }
   const api = Object.freeze({ SMALL_SAMPLE, servePlanCompliance, serveTargetStats, attackPlanCompliance, summarize, setterStats, opponentAttacks, opponentAttackLeader, serveAttempts, receptionAttempts, blockStats, trainingSummary, servePlan, receivePlan, setComparison, errorPointSide, killZones,
-    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, normalizePlayerExceptions, defensePositionFor, defenseAssignment, parseLineupShortcut, rotationAssignment, zoneToDefensePosition, defenseByPosition, attackPlacement });
+    DEFENSE_POSITIONS, DEFAULT_DEFENSE_MAP, roleFamily, rulePositionFromStart, normalizeDefenseMap, normalizePlayerExceptions, defensePositionFor, defenseAssignment, parseLineupShortcut, rotationAssignment, zoneToDefensePosition, defenseByPosition, attackPlacement,
+    ROLE_ORDERS, rolesFromSetter, setterFromRoles });
   if (typeof module !== 'undefined') module.exports = api;
   else root.EVV_SCOUTING = api;
 })(globalThis);

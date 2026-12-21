@@ -146,6 +146,8 @@ test('Hallenlauf: bestätigtes R2 nach Satz 1, P1/P2 und Gegnernummer bleiben ü
   assert.deepEqual(await positions(), [...r1.slice(1), r1[0]]);
   const drafted = ['michael', 'johann', 'janik', 'arthur', 'jens', 'dirk'];
   await chooseSix(page, 'ns', drafted, ['AA1', 'Z', 'MB1', 'AA2', 'D', 'MB2']);
+  // dev.14a: Spielerauswahl liegt unter der Aufstellungskarte im aufklappbaren Bereich.
+  await page.locator('#nsOpponentDetails > summary').click();
   await page.locator('#nsOppRot').selectOption('1');
   for (const [index, id] of previous.opponentTeam.start.slice(0, 5).entries()) {
     await page.locator(`#nsOpp${index}`).selectOption(id);

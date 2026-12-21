@@ -1718,16 +1718,17 @@ function renderLiveContext(){
    const server=position===1&&!st.serving;
    const role=player.role&&player.role!=="?"?player.role:"";
    const label=`<small>P${position}${role?" · "+esc(role):""}</small>`;
-   const entry=server&&!player.number&&canRecordBetweenRallies()
-    ?`<button id="liveOpponentServerEdit" type="button" aria-label="Trikotnummer des gegnerischen Aufschlägers eintragen">${label}<strong>Nr. eintragen</strong></button>`
+   // dev.14a: Jeder Platz ist zwischen Ballwechseln antippbar und öffnet die Aufstellungskarte mit Nummernblock.
+   const editable=canRecordBetweenRallies();
+   const entry=editable
+    ?`<button${server&&!player.number?' id="liveOpponentServerEdit"':""} type="button" data-gk-live="${position}" aria-label="Gegner P${position} ${player.number?esc(opponentPlayerLabel(player)):"Nummer eintragen"}">${label}<strong>${player.number?esc(opponentPlayerLabel(player)):"Nr. eintragen"}</strong></button>`
     :`${label}<strong>${player.number?esc(opponentPlayerLabel(player)):"Offen"}</strong>`;
    return `<li class="liveCourtSlot${server?" currentServerSlot":""}"${server?' aria-label="Aktueller Aufschläger: P1 '+esc(opponentPlayerLabel(player))+'"':""}>${entry}</li>`;
   }).join("");
   const autoStatus=st.opponentLiberoAuto?opponentLiberoAutoStatus():null;
   const liberoNote=autoStatus&&!autoStatus.ready?`<p class="liveOpponentLiberoNote" role="status">L-Automatik: ${esc(autoStatus.reason)}</p>`:"";
   opponentSix.innerHTML=`<div class="liveOpponentHeading"><h2>${esc(opponent.name)}</h2><span>R${st.oppRot}</span></div>${liberoNote}<div class="liveOpponentNet">Netz</div><ol class="liveOpponentCourt" aria-label="Sechs Gegnerpositionen">${slots}</ol>`;
-  const edit=$("liveOpponentServerEdit");
-  if(edit)edit.onclick=()=>editOpponentPlayer(1,closeModal);
+  opponentSix.querySelectorAll?.("[data-gk-live]").forEach(button=>button.onclick=()=>opponentCardLive(Number(button.dataset.gkLive)));
  }
  if(!panel||!pacer||!globalThis.EVVCourtBoard||!globalThis.EVV_FORMATIONS)return;
  const show=live&&!draft.step;
@@ -2351,6 +2352,247 @@ function bindOpponentQuickButton(){
   $("opponentQuickMore").onclick=opponentQuickEntry;
  }
 }
+// ---------- dev.14a: Gegner-Aufstellungskarte (Standardweg vor jedem Satz, Nachtragen im Spiel) ----------
+// Raster aus EVV-Sicht über das Netz, konsistent zu mirrorOpponent im Live-Feld: hinten I · VI · V (Gegner-P1 oben links),
+// vorne am Netz II · III · IV, Netz unten. Eigener Nummernblock, kein System-Keyboard. Höchstens zwei Ziffern (Trikot 1–99):
+// Nach der zweiten Ziffer springt der Fokus selbst weiter, sonst mit „weiter“. Reihenfolge I → … → VI → Libero → Zuspieler.
+// Zuspieler antippen leitet alle Rollen ab (5-1: Z → AA → MB → D → AA → MB in Aufschlagreihenfolge, 4-2: Z → AA → MB → Z → AA → MB).
+// Modi: "ss" schreibt sofort in die Setup-Felder (Entwurf, Reload), "ns" in den Dialog „Satz N vorbereiten“ (Vorsatz vorbelegt),
+// "live" arbeitet auf einer Kopie der aktuellen Sechs und speichert über das Ereignis opponentQuickEntry (Undo).
+const GK_ROMAN=["I","II","III","IV","V","VI"];
+const GK_ORDER=["1","2","3","4","5","6","L1","L2","Z"];
+const gkStates={};
+function gkRolesApi(){return globalThis.EVV_SCOUTING}
+function gkFieldMode(prefix){return prefix==="ss"||prefix==="ns"}
+function gkCell(prefix,index){
+ const s=gkStates[prefix];
+ if(prefix==="live"){const row=s.rows[index];return {id:row.id,number:row.number||"",role:row.role||""}}
+ const role=$(prefix+"OppRole"+index)?.value;
+ return {id:$(prefix+"Opp"+index)?.value||"",number:$(prefix+"OppNumber"+index)?.value?.trim()||"",role:role&&role!=="?"?role:""};
+}
+function gkLibero(prefix,k){
+ const s=gkStates[prefix];
+ if(prefix==="ss")return $("oppLibero"+(k+1))?.value?.trim()||"";
+ if(prefix==="live")return s.rows[6+k]?.number||"";
+ return s.liberos[k]||"";
+}
+function gkRoles(prefix){return [0,1,2,3,4,5].map(i=>gkCell(prefix,i).role)}
+function gkSetRole(prefix,index,role){
+ if(prefix==="live"){const row=gkStates.live.rows[index];if(row.role!==role){row.role=role;delete row.back;delete row.front}return}
+ setField(prefix+"OppRole"+index,role||"?");
+}
+// Nummer eines Feldplatzes setzen. Im Dialog „Satz N vorbereiten“ zählt die Spieler-ID:
+// Eine bekannte Nummer wählt diesen Spieler (Tausch mit seinem bisherigen Platz), eine neue Nummer auf einem Platz,
+// dessen Spieler schon eine andere Nummer trägt, ist ein neuer Spieler. Ein Spieler ohne Nummer erhält die Nummer
+// (gleiche ID, gilt damit rückwirkend für seine erfassten Kontakte).
+function gkSetNumber(prefix,index,number){
+ const s=gkStates[prefix];
+ if(prefix==="live"){const row=s.rows[index];row.number=number;return}
+ if(prefix==="ns"&&s.team){
+  const select=$(prefix+"Opp"+index),current=select?.value,role=$(prefix+"OppRole"+index)?.value;
+  const known=number?Object.values(s.team.players).find(player=>player.number===number&&!registeredLiberos("Gegner").includes(player.id)&&player.role!=="L"):null;
+  if(known&&known.id!==current){
+   const other=[0,1,2,3,4,5].find(i=>i!==index&&$(prefix+"Opp"+i)?.value===known.id);
+   if(other!==undefined&&current&&current!=="new"){
+    const otherRole=$(prefix+"OppRole"+other)?.value;
+    setField(prefix+"Opp"+other,current);setField(prefix+"OppRole"+other,otherRole);
+   }
+   setField(prefix+"Opp"+index,known.id);setField(prefix+"OppRole"+index,role);
+   return;
+  }
+  if(!known&&number&&current!=="new"&&s.team.players[current]?.number&&s.team.players[current].number!==number){
+   setField(prefix+"Opp"+index,"new");setField(prefix+"OppRole"+index,role);
+  }
+ }
+ setField(prefix+"OppNumber"+index,number,"input");
+}
+function gkSetLibero(prefix,k,number){
+ const s=gkStates[prefix];
+ if(prefix==="ss")return setField("oppLibero"+(k+1),number,"input");
+ if(prefix==="live"){const row=s.rows[6+k];if(row){if(!number){delete row.back;delete row.front}row.number=number}return}
+ s.liberos[k]=number;
+}
+function gkSetter(prefix){return gkRolesApi()?.setterFromRoles(gkRoles(prefix))||null}
+function gkApplySetter(prefix,position){
+ const s=gkStates[prefix],roles=gkRolesApi().rolesFromSetter(position,s.system);
+ if(!roles)return;
+ s.batch=true;
+ roles.forEach((role,index)=>gkSetRole(prefix,index,role));
+ s.batch=false;
+ const setter=gkCell(prefix,position-1).number;
+ if(prefix==="ss"&&setter)setField("oppSetter",setter,"input");
+}
+function gkNextActive(prefix,from){
+ const s=gkStates[prefix];
+ let index=GK_ORDER.indexOf(from)+1;
+ while(index<GK_ORDER.length){
+  const key=GK_ORDER[index];
+  if(key==="L2"&&!s.secondLibero){index++;continue}
+  if(key==="Z"&&gkSetter(prefix)){index++;continue}
+  return key;
+ }
+ return null;
+}
+function gkFirstActive(prefix){
+ for(let i=0;i<6;i++)if(!gkCell(prefix,i).number)return String(i+1);
+ if(!gkLibero(prefix,0))return "L1";
+ return gkSetter(prefix)?null:"Z";
+}
+function gkInit(prefix,options={}){
+ const previous=gkStates[prefix];
+ const s={prefix,active:null,fresh:true,system:"5-1",adjust:false,secondLibero:false,warning:"",...options};
+ gkStates[prefix]=s;
+ if(prefix==="ns")s.liberos=s.liberos||[0,1].map(k=>s.team?.players[s.team.liberos[k]]?.number||"");
+ const setter=gkSetter(prefix);
+ if(setter)s.system=setter.system;
+ s.secondLibero=!!gkLibero(prefix,1);
+ s.active=options.active||(previous&&prefix==="ss"?previous.active:gkFirstActive(prefix));
+ if(prefix==="ss"&&previous){s.system=previous.system;s.secondLibero=previous.secondLibero||s.secondLibero;s.adjust=previous.adjust}
+ return s;
+}
+function gkDuplicates(prefix){
+ const numbers=[...[0,1,2,3,4,5].map(i=>gkCell(prefix,i).number),gkLibero(prefix,0),gkLibero(prefix,1)].filter(Boolean);
+ return [...new Set(numbers.filter((number,index)=>numbers.indexOf(number)!==index))];
+}
+function gkStatus(prefix){
+ const s=gkStates[prefix],setter=gkSetter(prefix),parts=[];
+ if(setter){
+  const cell=gkCell(prefix,setter.position-1);
+  parts.push(`${s.system==="4-2"||setter.system==="4-2"?"4-2":"5-1"} · Zuspieler ${GK_ROMAN[setter.position-1]}${cell.number?" #"+esc(cell.number):""}`);
+  if(setter.system==="5-1"){const d=(setter.position+2)%6;const diagonal=gkCell(prefix,d);parts.push(`Diagonal ${GK_ROMAN[d]}${diagonal.number?" #"+esc(diagonal.number):""}`)}
+  if(!setter.derived)parts.push("Rollen angepasst");
+ }else parts.push("Zuspieler offen · Rollen werden beim Antippen abgeleitet");
+ const roles=gkRoles(prefix),middles=roles.filter(role=>role==="MB").length,libero=gkLibero(prefix,0)||gkLibero(prefix,1);
+ const auto=prefix==="ss"?($("ssOppAutoLibero")?$("ssOppAutoLibero").checked:true):prefix==="live"?!!st.opponentLiberoAuto:st.opponentLiberoAuto!==false;
+ if(libero)parts.push(!auto?"Libero-Automatik aus":middles===2?`Libero #${esc(libero)} ersetzt den hinteren MB`:"Libero-Automatik wartet auf zwei MB");
+ else parts.push("ohne Libero");
+ const duplicates=gkDuplicates(prefix);
+ return `<p class="gkStatus" role="status">${parts.join(" · ")}</p>${duplicates.length?`<p class="gkWarn" role="alert">Doppelte Nummer: ${duplicates.map(n=>"#"+esc(n)).join(", ")}</p>`:""}${s.warning?`<p class="gkWarn" role="alert">${esc(s.warning)}</p>`:""}`;
+}
+function gkMarkup(prefix){
+ const s=gkStates[prefix],setter=gkSetter(prefix),setterMode=s.active==="Z";
+ const cell=position=>{
+  const index=position-1,data=gkCell(prefix,index),key=String(position),activeCell=s.active===key;
+  const isSetter=data.role==="Z";
+  return `<button type="button" class="gkCell${activeCell?" active":""}${isSetter?" isSetter":""}${setterMode?" pickSetter":""}" data-gk-cell="${key}" aria-pressed="${activeCell}" aria-label="Position ${GK_ROMAN[index]} (P${position}) ${data.number?"#"+esc(data.number):"Nummer offen"} ${esc(data.role||"Rolle offen")}"><span class="gkRoman">${GK_ROMAN[index]}</span><b>${data.number?"#"+esc(data.number):"–"}</b><span class="gkRole">${esc(data.role||"·")}</span></button>`;
+ };
+ const libero=k=>{
+  const key="L"+(k+1),number=gkLibero(prefix,k),activeCell=s.active===key;
+  return `<button type="button" class="gkCell gkLiberoCell${activeCell?" active":""}" data-gk-cell="${key}" aria-pressed="${activeCell}" aria-label="Libero ${k+1} ${number?"#"+esc(number):"offen"}"><span class="gkRoman">L${k+1}</span><b>${number?"#"+esc(number):"–"}</b><span class="gkRole">L</span></button>`;
+ };
+ const court=`<div class="gkCourt" aria-label="Gegnerfeld aus EVV-Sicht, Netz unten"><div class="gkSide">hinten</div><div class="gkRow">${[1,6,5].map(cell).join("")}</div><div class="gkSide">vorne</div><div class="gkRow">${[2,3,4].map(cell).join("")}</div><div class="gkNet">NETZ · EVV-Seite</div><div class="gkRow gkLiberos">${libero(0)}${s.secondLibero?libero(1):`<button type="button" class="gkAddLibero" data-gk-action="libero2">+ 2. Libero</button>`}</div></div>`;
+ const activeIndex=Number(s.active)-1,label=setterMode?"Zuspieler antippen":s.active?.startsWith("L")?`Libero ${s.active.slice(1)}`:s.active?`Position ${GK_ROMAN[activeIndex]} · P${s.active}`:"Fertig · Zelle antippen zum Ändern";
+ const value=setterMode?(setter?"Z "+GK_ROMAN[setter.position-1]:"Feld antippen"):s.active?.startsWith("L")?gkLibero(prefix,Number(s.active.slice(1))-1):s.active?gkCell(prefix,activeIndex).number:"";
+ const keys=["1","2","3","4","5","6","7","8","9","del","0","next"].map(key=>`<button type="button" class="gkKey${key==="next"?" primary":""}" data-gk-key="${key}"${setterMode||!s.active?" disabled":""} aria-label="${key==="del"?"Ziffer löschen":key==="next"?"weiter":"Ziffer "+key}">${key==="del"?"⌫":key==="next"?"weiter":key}</button>`).join("");
+ const roleChips=s.adjust&&s.active&&/^[1-6]$/.test(s.active)?`<div class="gkRoles" role="group" aria-label="Rolle ${GK_ROMAN[activeIndex]}">${["Z","D","AA","MB","?"].map(role=>`<button type="button" data-gk-role="${role}" aria-pressed="${(gkCell(prefix,activeIndex).role||"?")===role}">${role==="?"?"offen":role}</button>`).join("")}</div>`:"";
+ const tools=`<div class="gkTools"><div class="gkSystem" role="group" aria-label="System">${["5-1","4-2"].map(system=>`<button type="button" data-gk-system="${system}" aria-pressed="${s.system===system}">${system}</button>`).join("")}</div><button type="button" data-gk-action="setter" aria-pressed="${setterMode}">Zuspieler</button><button type="button" data-gk-action="adjust" aria-pressed="${s.adjust}">Rollen anpassen</button></div>`;
+ const pad=`<div class="gkPad"><div class="gkDisplay" aria-live="polite"><small>${esc(label)}</small><strong>${value?(setterMode?esc(value):"#"+esc(value)):"&nbsp;"}</strong></div><div class="gkKeys">${keys}</div>${tools}${roleChips}</div>`;
+ return `<div class="gkBody">${court}${pad}</div>${gkStatus(prefix)}`;
+}
+function gkRoot(prefix){return document.querySelector?.(`[data-gk-root="${prefix}"]`)||null}
+function gkRender(prefix){
+ const root=gkRoot(prefix),s=gkStates[prefix];
+ if(!root||!s||s.batch)return;
+ root.innerHTML=gkMarkup(prefix);
+ root.querySelectorAll("[data-gk-cell]").forEach(button=>button.onclick=()=>gkTapCell(prefix,button.dataset.gkCell));
+ root.querySelectorAll("[data-gk-key]").forEach(button=>button.onclick=()=>gkKey(prefix,button.dataset.gkKey));
+ root.querySelectorAll("[data-gk-role]").forEach(button=>button.onclick=()=>{
+  const index=Number(s.active)-1,role=button.dataset.gkRole;
+  gkSetRole(prefix,index,role==="?"?"":role);gkRender(prefix);
+ });
+ root.querySelectorAll("[data-gk-system]").forEach(button=>button.onclick=()=>{
+  s.system=button.dataset.gkSystem;
+  const setter=gkSetter(prefix)||(()=>{const z=gkRoles(prefix).indexOf("Z");return z>=0?{position:z+1}:null})();
+  if(setter)gkApplySetter(prefix,setter.position);
+  gkRender(prefix);
+ });
+ root.querySelectorAll("[data-gk-action]").forEach(button=>button.onclick=()=>{
+  const action=button.dataset.gkAction;
+  if(action==="libero2"){s.secondLibero=true;s.active="L2";s.fresh=true}
+  if(action==="setter")s.active=s.active==="Z"?null:"Z";
+  if(action==="adjust"){s.adjust=!s.adjust;if(s.adjust&&!/^[1-6]$/.test(s.active||""))s.active="1"}
+  gkRender(prefix);
+ });
+}
+function gkRefresh(prefix){if(gkStates[prefix]&&gkRoot(prefix))gkRender(prefix)}
+function gkTapCell(prefix,key){
+ const s=gkStates[prefix];s.warning="";
+ if(s.active==="Z"&&/^[1-6]$/.test(key)){
+  gkApplySetter(prefix,Number(key));
+  s.active=gkNextActive(prefix,"Z");s.fresh=true;
+  return gkRender(prefix);
+ }
+ s.active=key;s.fresh=true;gkRender(prefix);
+}
+function gkCurrentNumber(prefix){
+ const s=gkStates[prefix];
+ return s.active.startsWith("L")?gkLibero(prefix,Number(s.active.slice(1))-1):gkCell(prefix,Number(s.active)-1).number;
+}
+function gkWrite(prefix,number){
+ const s=gkStates[prefix];
+ if(s.active.startsWith("L"))gkSetLibero(prefix,Number(s.active.slice(1))-1,number);
+ else gkSetNumber(prefix,Number(s.active)-1,number);
+}
+function gkKey(prefix,key){
+ const s=gkStates[prefix];
+ if(!s.active||s.active==="Z")return;
+ s.warning="";
+ if(key==="next"){s.active=gkNextActive(prefix,s.active);s.fresh=true;return gkRender(prefix)}
+ if(key==="del"){gkWrite(prefix,gkCurrentNumber(prefix).slice(0,-1));s.fresh=false;return gkRender(prefix)}
+ const typed=s.fresh?key:gkCurrentNumber(prefix)+key;
+ gkWrite(prefix,String(Number(typed)));
+ // Zwei Ziffern sind eine vollständige Trikotnummer (1–99): direkt weiter.
+ if(typed.length>=2){s.active=gkNextActive(prefix,s.active);s.fresh=true}
+ else s.fresh=false;
+ gkRender(prefix);
+}
+function gkCardSection(prefix,title,hint){
+ return `<section class="gkCard" aria-label="${esc(title)}"><div class="gkHead"><h3>${esc(title)}</h3><span class="small">${esc(hint)}</span></div><div data-gk-root="${prefix}"></div></section>`;
+}
+// Satz N vorbereiten: geänderte Libero-Nummern gelten für das übernommene Gegnerteam.
+function gkApplyNextSetLiberos(team){
+ const s=gkStates.ns;if(!s)return true;
+ const numbers=s.liberos||[];
+ for(const k of [0,1]){
+  const number=numbers[k]||"",id=team.liberos[k];
+  if(id){
+   if(!number||number===team.players[id].number)continue;
+   if(opponentNumberTaken(team,number,id)){toast(`Libero #${number} ist bereits als Spieler erfasst`);return false}
+   team.players[id]={...team.players[id],number};
+  }else if(number){
+   if(Object.values(team.players).some(player=>player.number===number)){toast(`Libero #${number} ist bereits als Spieler erfasst`);return false}
+   const next="opp-"+team.nextId++;
+   team.players[next]={id:next,number,role:"L"};
+   team.liberos.push(next);
+  }
+ }
+ return true;
+}
+// Im Spiel: Karte als Dialog über der aktuellen Sechs. position = Regelplatz, der direkt bearbeitet wird.
+function opponentCardLive(position=null){
+ if(!st.started)return toast("Gegner-Aufstellungskarte im Setup vor dem Satz ausfüllen");
+ if(!canRecordBetweenRallies())return toast("Gegnerdaten nur zwischen Ballwechseln bearbeiten");
+ const previousOq=oq;oq={mode:"live"};
+ const rows=oqLoad();oq=previousOq;
+ const s=gkInit("live",{rows,active:position?String(position):undefined,original:JSON.stringify(rows)});
+ if(!position)s.active=gkFirstActive("live");
+ modal(`<div class="gkDialog"><div class="oqHead"><h2>Gegner-Aufstellungskarte · Satz ${st.set}</h2><div class="oqHeadActions"><button type="button" id="gkCancel">Abbrechen</button><button type="button" id="gkSave" class="primary">Speichern</button></div></div><p class="small">Aktuelle Sechs · Gegner R${st.oppRot}. Nummern gelten für alle bisherigen Aktionen dieses Spielers. Undo nimmt die Speicherung zurück.</p><div data-gk-root="live"></div><button type="button" id="gkMore">Abwehr je Spieler · Schnelleingabe</button></div>`);
+ $("modalBox").classList.add("gkModal");
+ $("gkCancel").onclick=()=>{delete gkStates.live;closeModal()};
+ $("gkSave").onclick=gkSaveLive;
+ $("gkMore").onclick=()=>{delete gkStates.live;opponentQuickEntry()};
+ gkRender("live");
+}
+function gkSaveLive(){
+ const s=gkStates.live;if(!s)return;
+ const duplicates=gkDuplicates("live");
+ if(duplicates.length){s.warning=`Trikotnummer #${duplicates[0]} ist doppelt`;return gkRender("live")}
+ if(JSON.stringify(s.rows)===s.original){delete gkStates.live;closeModal();return toast("Gegner unverändert")}
+ oq={mode:"live",rows:s.rows,original:s.original,preview:0,active:"P1",error:""};
+ const saved=oqSaveLive();
+ if(saved===false){s.warning=oq?.error||"Speichern nicht möglich";oq=null;return gkRender("live")}
+ delete gkStates.live;
+}
 // Optionale Platzierung des gehaltenen EVV-Angriffs (Rasterzone 1–9 mit Gegner-Feldposition).
 // Letzter EVV-Angriff, solange danach nur AttackResult, Gegnerblock und höchstens die Gegnerabwehr folgen.
 function lastEvvAttack(){
@@ -2713,11 +2955,12 @@ function opponentTab(){
   if(defense)$("oppAttackDefense").onclick=()=>openDefenseVariant("EVV",draft.opponentAttackRoute||null);
  }
  else {
-  $("flow").innerHTML=`<h2>${esc(opponent.name)} · aktive Sechs</h2>${opponentLineupSummary()}<div class="grid3">${opponentLineupOrder.map(position=>`<button type="button" id="oppActiveP${position}" data-opp-lineup-player="${position}">${opponentLineupPlayer(position,true)}</button>`).join("")}</div>${opponentSetupHints()}<button type="button" id="oppQuickFromTab" class="primary oqTabButton">Gegner schnell erfassen · Abwehr zuordnen</button><div class="grid3"><button type="button" id="oppSubFromTab" class="primary" data-act="opponentSub">Gegnerwechsel</button>${B("Gegneraufstellung","opponentCourt")}${B("Kill-Zonen und Skizze","opponentSketch")}</div>${typeof opponentAttackWatch==="function"?opponentAttackWatch():""}`;
+  $("flow").innerHTML=`<h2>${esc(opponent.name)} · aktive Sechs</h2>${opponentLineupSummary()}<div class="grid3">${opponentLineupOrder.map(position=>`<button type="button" id="oppActiveP${position}" data-opp-lineup-player="${position}">${opponentLineupPlayer(position,true)}</button>`).join("")}</div>${opponentSetupHints()}<button type="button" id="oppCardFromTab" class="primary oqTabButton">Aufstellungskarte · Nummern und Zuspieler</button><button type="button" id="oppQuickFromTab" class="oqTabButton">Gegner schnell erfassen · Abwehr zuordnen</button><div class="grid3"><button type="button" id="oppSubFromTab" class="primary" data-act="opponentSub">Gegnerwechsel</button>${B("Gegneraufstellung","opponentCourt")}${B("Kill-Zonen und Skizze","opponentSketch")}</div>${typeof opponentAttackWatch==="function"?opponentAttackWatch():""}`;
   document.querySelectorAll("#flow [data-opp-lineup-player]").forEach(button=>{
    button.onclick=()=>editOpponentPlayer(Number(button.dataset.oppLineupPlayer),closeModal);
   });
   if($("oppQuickFromTab"))$("oppQuickFromTab").onclick=opponentQuickEntry;
+  if($("oppCardFromTab"))$("oppCardFromTab").onclick=()=>opponentCardLive();
  }
  bindActs()
 }
@@ -4400,6 +4643,7 @@ function openingServePreview(){
  $("ssStart").disabled=!known;
  serveDraftPreview("ssServePreview","ss",known?serving==="EVV":null,
   {set:setupFirstSet(),liberos:liberoSlotIds().filter(Boolean),enabled:$("ssAutoLibero").checked});
+ gkRefresh("ss");
 }
 function setupOpeningLineups(openingDraft,allowSchmidtProposal){
  const controls=$("startSix");
@@ -4417,7 +4661,7 @@ function setupOpeningLineups(openingDraft,allowSchmidtProposal){
    ${guided?"<button id=\"ssUseSchmidtScore\" type=\"button\">24:26 als Satz-1-Ergebnis übernehmen</button>":""}
    <p class="small" id="ssPriorStatus" role="status">Satz 1: offen. Erfassung beginnt in Satz 2 bei 0:0.</p>
   </section>`;
- const quickButton=`<div class="oqSetupEntry"><button type="button" id="oppQuickSetup" class="primary">Gegner schnell erfassen</button><span class="small">Nummern, Rollen, Libero und Abwehr auf einem Bildschirm</span></div>`;
+ const quickButton=gkCardSection("ss","Gegner-Aufstellungskarte","Sechs Nummern · Libero · Zuspieler antippen")+`<div class="oqSetupEntry"><button type="button" id="oppQuickSetup">Gegner schnell erfassen</button><span class="small">Abwehr je Spieler und Schnelleingabe als Text</span></div>`;
  const opponentEditor=`<details id="ssOpponentSetup"><summary>Gegner-Startsechs P1–P6</summary><label>Gegner-App-Rotation<select id="ssOppRot">${rotationOptions(1)}</select></label><div class="grid3">${opponentDraftEditor("ss",team,team.start)}</div></details>`;
  const autoLibero=`<p><label><input id="ssAutoLibero" type="checkbox" checked> EVV-Libero automatisch einsetzen</label></p>`;
  const servingChoice=`<label>Erster Aufschlag<select id="ssServeChoice">${guided?'<option value="">Bitte wählen</option>':""}<option value="Gegner">Gegner</option><option value="EVV">EVV</option></select></label>`;
@@ -4495,7 +4739,10 @@ function setupOpeningLineups(openingDraft,allowSchmidtProposal){
  };
  $("setup").oninput=saveOpeningDraft;
  $("setup").onchange=saveOpeningDraft;
+ if($("ssOppAutoLibero"))$("ssOppAutoLibero").addEventListener?.("change",()=>gkRefresh("ss"));
+ gkInit("ss");
  renderOpeningSet();
+ gkRender("ss");
  openingDraftBaseline=JSON.stringify([captureOpeningDraftFields(),openingDraftJerseys??st.evvJerseys]);
 }
 function confirmedLineups(){
@@ -4526,9 +4773,10 @@ function lineupDialog(prefix,configuration,onConfirm){
   ${prefix==="cs"&&current&&st.rallies.length?'<button id="reviewStartingServe" type="button">Frühere abgeleitete Aufschlagfolge prüfen</button>':""}
   <div id="${prefix}ServePreview"></div>
   <label>${current?"Nächster Aufschlag":"Erster Aufschlag"}<select id="${prefix}ServeChoice"><option value="Gegner"${serving?"":" selected"}>${esc(opponent.name)}</option><option value="EVV"${serving?" selected":""}>EVV</option></select></label>
+  ${prefix==="ns"?gkCardSection("ns",`${opponent.name} · Aufstellungskarte`,"Vorsatz übernommen · Zelle antippen zum Ändern"):""}
   <div class="grid2">
    <section><h3>EVV · P1–P6</h3><label>EVV-App-Rotation<select id="${prefix}Rot">${rotationOptions(rot)}</select></label><div class="grid2">${lineupEditor(prefix,own,roles)}</div></section>
-   <section><h3>${esc(opponent.name)} · P1–P6</h3><label>Gegner-App-Rotation<select id="${prefix}OppRot">${rotationOptions(oppRot)}</select></label><div class="grid2">${opponentDraftEditor(prefix,team,other)}</div></section>
+   <section>${prefix==="ns"?"":`<h3>${esc(opponent.name)} · P1–P6</h3>`}<label>Gegner-App-Rotation<select id="${prefix}OppRot">${rotationOptions(oppRot)}</select></label>${prefix==="ns"?`<details id="nsOpponentDetails"><summary>Gegner-Startsechs P1–P6 · Spieler wählen</summary>`:""}<div class="grid2">${opponentDraftEditor(prefix,team,other)}</div>${prefix==="ns"?"</details>":""}</section>
   </div>
   <div class="grid2"><button id="${prefix}Cancel">Abbrechen</button><button id="${prefix}Start" class="primary">${esc(button)}</button></div>`);
  if(prefix==="cs"&&current&&st.rallies.length)$("reviewStartingServe").onclick=reviewStartingServe;
@@ -4548,6 +4796,7 @@ function lineupDialog(prefix,configuration,onConfirm){
   serveDraftPreview(prefix+"ServePreview",prefix,serving,{set,enabled:!current&&st.evvLiberoAuto});
   labelRotations(prefix+"Rot",prefix+"R",rot);
   labelRotations(prefix+"OppRot",prefix+"OppRole",oppRot);
+  gkRefresh(prefix);
  };
  bindOpponentDraft(prefix,team,preview);
  // Rollenänderung (z. B. Zuspieler neu gesetzt) aktualisiert die Läufer-Beschriftung.
@@ -4562,9 +4811,11 @@ function lineupDialog(prefix,configuration,onConfirm){
  };
  $(prefix+"ServeChoice").onchange=()=>{serving=$(prefix+"ServeChoice").value==="EVV";preview()};
  $(prefix+"Cancel").onclick=closeModal;
+ if(prefix==="ns"){gkInit("ns",{team});$("modalBox").classList.add("gkModal")}
  $(prefix+"Start").onclick=()=>{
   const picked=readLineupEditor(prefix);if(!picked)return;
   const away=readOpponentDraft(prefix,team,other);if(!away)return;
+  if(prefix==="ns"&&!gkApplyNextSetLiberos(away.team))return;
   if(!validRotation(rot)||!validRotation(oppRot))return toast("Gültige Rotation auswählen");
   onConfirm({picked,away,rot,oppRot,serving});
  };

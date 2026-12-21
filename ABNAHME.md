@@ -25,6 +25,24 @@ Logik in [coaching.js](coaching.js) (reine Funktionen, Node und Browser), Anzeig
 | Regression | 144 Node-Tests, 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte, 97 Chromium-Tests. **NICHT GETESTET:** WebKit und physisches iPad |
 | Screenshots | `docs/qa/screenshots/dev14-tipps-{live,auszeit,satzpause}-{quer,hoch}.png` |
 
+## Version dev.14a · Gegner-Aufstellungskarte
+
+Anlass: Gegen Würselen (19.12.) war die Gegnereingabe vor dem Spiel zu langsam. Ziel: Gegner in unter 30 Sekunden, höchstens 16 Tipps, ohne Bildschirmtastatur.
+
+| Prüfpunkt | Nachweis |
+|---|---|
+| Standardweg im Setup | **Gegner-Aufstellungskarte** direkt im Setup vor Aufschlagwahl und Satzstart. Eigener Nummernblock (0–9, ⌫, „weiter“), keine Eingabefelder. Zweistellige Nummern springen selbst weiter, einstellige mit „weiter“. Fokus I → II → … → VI → Libero → „Zuspieler antippen“. Zellen jederzeit antippbar. Werte stehen sofort in den Setup-Feldern (Entwurf übersteht Reload). Gemessen im Browsertest: 6 Nummern (8, 26, 20, 14, 10, 12) + Libero 2 + Zuspieler = **15 Tipps**. |
+| Raster | Aus EVV-Sicht über das Netz, wie `mirrorOpponent` im Live-Feld: hinten **I · VI · V** (Gegner-P1 oben links), vorne **II · III · IV**, Netz unten. Jede Zelle trägt I–VI groß. |
+| Rollen aus dem Zuspieler | 5-1: Z → AA → MB → D → AA → MB in Aufschlagreihenfolge, 4-2: Z → AA → MB → Z → AA → MB (`rolesFromSetter`, `setterFromRoles` in scouting-analysis.js). Für alle sechs Zuspielerpositionen geprüft, Abwehrpositionen daraus ohne Doppelbelegung. „Rollen anpassen“ für Ausnahmen, „Gegner schnell erfassen“ bleibt für Abwehr je Spieler und Texteingabe. [Unit-Tests](tests/gegner-karte.test.js) |
+| Libero | Ein Feld, „+ 2. Libero“ optional. Libero-Automatik greift beim Satzstart sofort für den hinteren MB. |
+| Ohne Gegnerdaten | Start mit leerer Karte (opp-1…6 ohne Nummer/Rolle), Annahme über `orp|Position`, Angriff über die Position. Im Spiel jeden Platz der Gegnersechs antippen → Karte mit Nummernblock → Speichern (**4 Tipps** für eine zweistellige Nummer). Gleiche Spieler-ID: Annahme- und Angriffsanalyse zeigen die Nummer rückwirkend. Zuspieler im Spiel antippen setzt alle Rollen. Speichern als `opponentQuickEntry`, Undo nimmt es zurück. |
+| Ab Satz 2 | „Satz N vorbereiten“ zeigt die Karte mit Satzstartaufstellung, Rollen und Libero des Vorsatzes. Eine bekannte Nummer wählt diesen Spieler (Tausch), eine neue Nummer auf einem besetzten Platz ist ein neuer Spieler, ein nachgemeldeter Libero wird gemeldet. Die bisherige Spielerauswahl liegt aufklappbar darunter. |
+| Bestehende Wege | Setup-Felder `ssOppNumber*`, Gegnerfeld `[data-opp-player]`, „Gegner schnell erfassen“ unverändert. Zwei bestehende Browsertests öffnen vor der Spielerauswahl im Satzwechsel den neuen Aufklappbereich. |
+| Touch | Nummernblock, Systemumschalter und Zellen ≥ 56 px bei 1180 × 820 und 820 × 1180, kein horizontales Scrollen. Screenshots `docs/qa/screenshots/dev14-karte-*.png`. |
+| Chromium | 138 Node-Tests (5 neu), 97 Chromium-Tests (3 neu), 528 Migrationen, 72 Wechselabläufe, fünf Prüfscripte, `git diff --check`. |
+| WebKit | **NICHT GETESTET.** Keine WebKit-Engine in der Prüfumgebung. |
+| Physisches iPad | **NICHT GETESTET.** Offen: Zeit unter 30 Sekunden in der Halle, Treffsicherheit der Zellen mit dem Finger. |
+
 ## Version dev.13 · Nachtrag Libero pro Spiel
 
 | Prüfpunkt | Nachweis |
